@@ -4,8 +4,9 @@ import type { SQL } from 'drizzle-orm';
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 
 // Brute-force protection for /login:
-// - tracks failed attempts per (ip) in a rolling window and locks that ip
-//   temporarily once it exceeds MAX_FAILED_ATTEMPTS
+// - tracks failed attempts per username in a rolling window and locks that
+//   username temporarily once it exceeds MAX_FAILED_ATTEMPTS. This matters
+//   behind Cloudflare Tunnel, where every browser can share one source IP.
 // - applies a progressive delay per (username, ip) pair on each failure to
 //   slow repeated guessing without punishing other clients of the account
 
@@ -16,9 +17,9 @@ const MAX_DELAY_MS = 5000;
 
 export interface LoginBlock {
 	blocked: boolean;
-	/** Seconds until the ip may try again (0 when not blocked). */
+	/** Seconds until the username may try again (0 when not blocked). */
 	retryAfterSeconds: number;
-	source: 'ip' | null;
+	source: 'username' | null;
 }
 
 function windowStartIso() {
@@ -40,17 +41,17 @@ async function countFailed(whereClause: SQL, since: string): Promise<number> {
 }
 
 /**
- * Seconds until the ip's failure count drops below the lockout threshold. The
+ * Seconds until the username's failure count drops below the lockout threshold. The
  * lock releases when fewer than MAX_FAILED_ATTEMPTS failures remain inside the
  * counting window, i.e. COUNTING_WINDOW_MS after the oldest of the most recent
  * MAX_FAILED_ATTEMPTS failures (rows are fetched newest-first).
  */
-async function lockoutRetrySeconds(ip: string): Promise<number> {
+async function lockoutRetrySeconds(username: string): Promise<number> {
 	const since = windowStartIso();
 	const rows = await db.query.tableLoginAttempt.findMany({
 		where: and(
 			eq(tableLoginAttempt.succeeded, false),
-			eq(tableLoginAttempt.ipAddress, ip),
+			eq(tableLoginAttempt.username, username),
 			gte(tableLoginAttempt.createdAt, since)
 		),
 		orderBy: desc(tableLoginAttempt.createdAt),
@@ -65,29 +66,33 @@ async function lockoutRetrySeconds(ip: string): Promise<number> {
 }
 
 /**
- * Whether a login from `ip` is currently blocked. `usernameNormalized` is only
- * used for logging context. Lockout is deliberately per-IP (not per-username)
- * so brute-force attempts against a well-known account (e.g. "Admin") cannot
- * lock everyone else out of that account from arbitrary IPs.
+ * Whether a username is currently blocked. The lock is deliberately scoped to
+ * the username rather than the IP: Cloudflare Tunnel and shared networks can
+ * put many unrelated users behind the same address.
  */
+
 export async function checkLoginBlocked(
 	usernameNormalized: string | null,
-	ip: string,
+	_ip: string,
 	opts?: { silent?: boolean }
 ): Promise<LoginBlock> {
 	const silent = opts?.silent ?? false;
 	const since = windowStartIso();
 
-	const ipCount = await countFailed(eq(tableLoginAttempt.ipAddress, ip), since);
-	if (ipCount >= MAX_FAILED_ATTEMPTS) {
-		const retry = await lockoutRetrySeconds(ip);
+	if (!usernameNormalized) return { blocked: false, retryAfterSeconds: 0, source: null };
+	const usernameCount = await countFailed(
+		eq(tableLoginAttempt.username, usernameNormalized),
+		since
+	);
+	if (usernameCount >= MAX_FAILED_ATTEMPTS) {
+		const retry = await lockoutRetrySeconds(usernameNormalized);
 		if (!silent) {
 			console.error(
-				`[login-guard] IP LOCKED ip=${ip} username="${usernameNormalized ?? '?'}" retryIn=${retry}s ` +
-					`(failed=${ipCount} in window)`
+				`[login-guard] USERNAME LOCKED username="${usernameNormalized}" retryIn=${retry}s ` +
+					`(failed=${usernameCount} in window)`
 			);
 		}
-		return { blocked: true, retryAfterSeconds: retry, source: 'ip' };
+		return { blocked: true, retryAfterSeconds: retry, source: 'username' };
 	}
 
 	return { blocked: false, retryAfterSeconds: 0, source: null };

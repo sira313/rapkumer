@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
 	import FormEnhance from '$lib/components/form-enhance.svelte';
 	import Icon from '$lib/components/icon.svelte';
 
@@ -7,8 +6,7 @@
 
 	let { data } = $props();
 
-	// Brute-force lockout countdown (epoch ms when the account/IP unlocks).
-	const LOCKOUT_STORAGE_KEY = 'rapkumer-login-lockout-until';
+	// Brute-force lockout countdown (epoch ms when the submitted account unlocks).
 	let lockoutEndsAt = $state<number | null>(null);
 	let now = $state(Date.now());
 
@@ -30,57 +28,11 @@
 		return () => clearInterval(id);
 	});
 
-	function readStoredLockout(): number | null {
-		if (!browser) return null;
-		try {
-			const raw = window.localStorage.getItem(LOCKOUT_STORAGE_KEY);
-			if (!raw) return null;
-			const end = Number(raw);
-			return Number.isFinite(end) && end > 0 ? end : null;
-		} catch {
-			return null;
-		}
-	}
-
-	function persistLockout(endAt: number | null) {
-		if (!browser) return;
-		try {
-			if (endAt === null) {
-				window.localStorage.removeItem(LOCKOUT_STORAGE_KEY);
-			} else {
-				window.localStorage.setItem(LOCKOUT_STORAGE_KEY, String(endAt));
-			}
-		} catch {
-			// ignore storage errors (private browsing, quota, ...)
-		}
-	}
-
-	// Restore the countdown on mount: prefer the freshest of the server-reported
-	// per-IP lockout and the locally persisted value so reloads keep the alert.
-	$effect(() => {
-		if (!browser) return;
-		const candidates: number[] = [];
-		const stored = readStoredLockout();
-		if (stored !== null) candidates.push(stored);
-		if (data.initialRetryAfterSeconds > 0) {
-			candidates.push(Date.now() + data.initialRetryAfterSeconds * 1000);
-		}
-		if (candidates.length > 0) {
-			const endAt = Math.max(...candidates);
-			if (endAt > Date.now()) {
-				lockoutEndsAt = endAt;
-			} else {
-				persistLockout(null);
-			}
-		}
-	});
-
 	function handleLoginFailure({ data: failData }: { data?: Record<string, unknown> }) {
 		const retry = failData?.retryAfterSeconds;
 		if (typeof retry === 'number' && retry > 0) {
 			const endAt = Date.now() + retry * 1000;
 			lockoutEndsAt = endAt;
-			persistLockout(endAt);
 		}
 	}
 </script>

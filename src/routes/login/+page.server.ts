@@ -25,31 +25,21 @@ function resolveRedirectTarget(value: string | null) {
 	return value;
 }
 
-export const load: PageServerLoad = async ({ locals, url, getClientAddress }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.user) {
 		const target = resolveRedirectTarget(url.searchParams.get('redirect')) ?? '/';
 		throw redirect(303, target);
 	}
 
-	// Surface an active per-IP lockout right away (even before the user submits
-	// the form) so the countdown survives page reloads. Per-username lockouts
-	// are covered client-side via localStorage + the 429 response.
-	let initialRetryAfterSeconds = 0;
-	try {
-		const block = await checkLoginBlocked(null, getClientAddress(), { silent: true });
-		if (block.blocked) {
-			initialRetryAfterSeconds = block.retryAfterSeconds;
-		}
-	} catch (err) {
-		console.warn('[login load] failed to check login lockout', err);
-	}
-
+	// An account lockout is checked after the username is submitted. There is no
+	// global IP lock here because Cloudflare Tunnel can share one IP between
+	// unrelated users.
 	const meta: PageMeta = {
 		title: 'Masuk',
 		description: 'Masuk ke Rapkumer untuk mengelola data administrasi guru.'
 	};
 
-	return { meta, appVersion: getAppVersion(), initialRetryAfterSeconds };
+	return { meta, appVersion: getAppVersion(), initialRetryAfterSeconds: 0 };
 };
 
 const LOGIN_LOG_PREFIX = '[login action]';
