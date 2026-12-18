@@ -240,6 +240,15 @@ export async function POST({ request, cookies }) {
 					expires: new Date(0)
 				});
 				console.info('[database-import] cleared auth session cookie');
+				// The imported database can have different school IDs. Keeping the
+				// previous active-school cookie may make /sekolah/form?init load a
+				// school from the backup by the wrong ID, or skip the setup fallback.
+				// Do not derive this deletion's Secure attribute from NODE_ENV. The
+				// active-school cookie may have been created with the request's actual
+				// protocol (for example, a production build served over HTTP locally),
+				// and a mismatched Secure attribute can leave the old cookie behind.
+				cookies.delete(cookieNames.ACTIVE_SEKOLAH_ID, { path: '/' });
+				console.info('[database-import] cleared active school cookie');
 			} catch (e) {
 				console.warn('[database-import] failed to clear auth session cookie (non-fatal):', e);
 			}
