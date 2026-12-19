@@ -64,21 +64,12 @@ export const actions: Actions = {
 			referer: request.headers.get('referer') ?? undefined
 		});
 
-		if (!usernameRaw || !password) {
-			await recordLoginAttempt(username || null, client, false);
-			await sleep(300);
-			logLoginEvent('Missing credentials', { username, client });
-			const remaining = remainingAttempts(await recentFailureCount(username || null, client));
-			const suffix = remaining > 0 ? ` Sisa ${remaining}x percobaan sebelum akun terkunci.` : '';
-			return fail(400, { message: `Nama pengguna dan kata sandi wajib diisi.${suffix}` });
-		}
-
-		// Rate limiting / lockout (brute-force protection). A blocked attempt is
-		// still recorded so continued hammering keeps extending the lockout.
-		const block = await checkLoginBlocked(username, client);
+		// Apply the shared-IP flood limit before validating fields. Empty login
+		// submissions are recorded as failures and must not bypass this guard.
+		const block = await checkLoginBlocked(username || null, client);
 		if (block.blocked) {
-			const failures = await recentFailureCount(username, client);
-			await recordLoginAttempt(username, client, false);
+			const failures = await recentFailureCount(username || null, client);
+			await recordLoginAttempt(username || null, client, false);
 			await sleep(computeDelayMs(failures + 1));
 			logLoginEvent('Blocked by login guard', {
 				username,
@@ -93,6 +84,17 @@ export const actions: Actions = {
 			});
 		}
 
+		if (!usernameRaw || !password) {
+			await recordLoginAttempt(username || null, client, false);
+			await sleep(300);
+			logLoginEvent('Missing credentials', { username, client });
+			const remaining = remainingAttempts(await recentFailureCount(username || null, client));
+			const suffix = remaining > 0 ? ` Sisa ${remaining}x percobaan sebelum akun terkunci.` : '';
+			return fail(400, { message: `Nama pengguna dan kata sandi wajib diisi.${suffix}` });
+		}
+
+		// Rate limiting / lockout (brute-force protection). A blocked attempt is
+		// still recorded so continued hammering keeps extending the lockout.
 		const user = await authenticateUser(username, password);
 		if (!user) {
 			const failures = await recentFailureCount(username, client);

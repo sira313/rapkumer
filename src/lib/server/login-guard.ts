@@ -10,8 +10,14 @@ import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 // - applies a progressive delay per (username, ip) pair on each failure to
 //   slow repeated guessing without punishing other clients of the account
 
-const MAX_FAILED_ATTEMPTS = 3;
+const MAX_FAILED_ATTEMPTS = 10;
 const COUNTING_WINDOW_MS = 10 * 60 * 1000; // failures in the last 10 minutes count
+// An IP may represent an entire school network behind NAT or Cloudflare Tunnel.
+// Keep this high and use it only as an emergency flood safeguard, not as the
+// normal account lockout mechanism.
+const IP_WINDOW_MS = 60 * 1000;
+const MAX_IP_ATTEMPTS = 100;
+const MAX_PAIR_ATTEMPTS = 5;
 const PRUNE_MS = COUNTING_WINDOW_MS * 2; // rows older than this are deleted
 const MAX_DELAY_MS = 5000;
 
@@ -22,8 +28,8 @@ export interface LoginBlock {
 	source: 'username' | null;
 }
 
-function windowStartIso() {
-	return new Date(Date.now() - COUNTING_WINDOW_MS).toISOString();
+function windowStartIso(durationMs = COUNTING_WINDOW_MS) {
+	return new Date(Date.now() - durationMs).toISOString();
 }
 
 async function countFailed(whereClause: SQL, since: string): Promise<number> {
@@ -65,19 +71,58 @@ async function lockoutRetrySeconds(username: string): Promise<number> {
 	return Math.max(30, Math.ceil((t + COUNTING_WINDOW_MS - Date.now()) / 1000));
 }
 
+async function retrySecondsForScope(whereClause: SQL, windowMs: number, limit: number) {
+	const rows = await db.query.tableLoginAttempt.findMany({
+		where: and(
+			eq(tableLoginAttempt.succeeded, false),
+			gte(tableLoginAttempt.createdAt, windowStartIso(windowMs)),
+			whereClause
+		),
+		orderBy: desc(tableLoginAttempt.createdAt),
+		limit,
+		columns: { createdAt: true }
+	});
+	const reference = rows[limit - 1];
+	if (!reference) return 30;
+	return Math.max(
+		30,
+		Math.ceil((new Date(reference.createdAt).getTime() + windowMs - Date.now()) / 1000)
+	);
+}
+
 /**
- * Whether a username is currently blocked. The lock is deliberately scoped to
- * the username rather than the IP: Cloudflare Tunnel and shared networks can
- * put many unrelated users behind the same address.
+ * Whether a login source is currently blocked. The username and pair limits
+ * protect normal brute-force attempts; the high IP limit only catches floods
+ * because Cloudflare Tunnel and shared networks can put many users behind one
+ * address.
  */
 
 export async function checkLoginBlocked(
 	usernameNormalized: string | null,
-	_ip: string,
+	ip: string,
 	opts?: { silent?: boolean }
 ): Promise<LoginBlock> {
 	const silent = opts?.silent ?? false;
 	const since = windowStartIso();
+
+	// Check the shared-IP flood safeguard even when the username is empty. The
+	// login action records missing-credential submissions too, so otherwise an
+	// attacker could bypass the IP limit by omitting the username field.
+	const ipCount = await countFailed(
+		eq(tableLoginAttempt.ipAddress, ip),
+		windowStartIso(IP_WINDOW_MS)
+	);
+	if (ipCount >= MAX_IP_ATTEMPTS) {
+		return {
+			blocked: true,
+			retryAfterSeconds: await retrySecondsForScope(
+				eq(tableLoginAttempt.ipAddress, ip),
+				IP_WINDOW_MS,
+				MAX_IP_ATTEMPTS
+			),
+			source: null
+		};
+	}
 
 	if (!usernameNormalized) return { blocked: false, retryAfterSeconds: 0, source: null };
 	const usernameCount = await countFailed(
@@ -93,6 +138,23 @@ export async function checkLoginBlocked(
 			);
 		}
 		return { blocked: true, retryAfterSeconds: retry, source: 'username' };
+	}
+
+	const pairWhere = and(
+		eq(tableLoginAttempt.username, usernameNormalized),
+		eq(tableLoginAttempt.ipAddress, ip)
+	)!;
+	const pairCount = await countFailed(pairWhere, since);
+	if (pairCount >= MAX_PAIR_ATTEMPTS) {
+		return {
+			blocked: true,
+			retryAfterSeconds: await retrySecondsForScope(
+				pairWhere,
+				COUNTING_WINDOW_MS,
+				MAX_PAIR_ATTEMPTS
+			),
+			source: 'username'
+		};
 	}
 
 	return { blocked: false, retryAfterSeconds: 0, source: null };
