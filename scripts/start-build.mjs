@@ -4,8 +4,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 function loadDotEnv() {
 	try {
-		const envPath = path.resolve(process.cwd(), '.env');
-		if (!fs.existsSync(envPath)) return;
+		const paths = [path.resolve(process.cwd(), '.env')];
+		if (process.platform === 'win32') {
+			const localAppData =
+				process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Local');
+			paths.unshift(path.join(localAppData, 'Rapkumer-data', '.env'));
+		}
+		const envPath = paths.find((candidate) => fs.existsSync(candidate));
+		if (!envPath) return;
 		const raw = fs.readFileSync(envPath, 'utf8');
 		for (const line of raw.split(/\r?\n/)) {
 			const trimmed = line.trim();

@@ -162,11 +162,28 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 			model: storedPersonalAi?.model ?? '',
 			baseUrl: storedPersonalAi?.baseUrl ?? '',
 			envKeyPresent: Boolean(process.env.GEMINI_API_KEY)
-		}
+		},
+		cloudflareClientIp: process.env.ADDRESS_HEADER?.toLowerCase() === 'cf-connecting-ip'
 	};
 };
 
 export const actions: Actions = {
+	'toggle-cloudflare-client-ip': async ({ request, locals }) => {
+		if (locals.user?.type !== 'admin') {
+			return fail(403, { message: 'Hanya admin yang dapat mengubah pengaturan ini.' });
+		}
+		const form = await request.formData();
+		const enabled = form.get('enabled') === 'on';
+		try {
+			await updateEnvFile({ ADDRESS_HEADER: enabled ? 'CF-Connecting-IP' : '' });
+		} catch {
+			return fail(500, { message: `Gagal menulis file environment (${envFilePath()}).` });
+		}
+		return {
+			success: true,
+			message: 'Pengaturan disimpan. Jalankan ulang server untuk menerapkan perubahan.'
+		};
+	},
 	'change-password': async ({ request, locals, cookies, getClientAddress, url }) => {
 		const logContext = {
 			userId: locals.user?.id,

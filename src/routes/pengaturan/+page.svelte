@@ -13,11 +13,13 @@
 	import DatabaseCard from '$lib/components/settings/database-card.svelte';
 	import BukuTamuPasskeyCard from '$lib/components/settings/buku-tamu-passkey-card.svelte';
 	import AiKeyCard from '$lib/components/settings/ai-key-card.svelte';
+	import FormEnhance from '$lib/components/form-enhance.svelte';
 	import type { PageData } from './$types';
 
 	const { data } = $props<{ data: PageData }>();
 
 	let user = $derived(page.data.user);
+	const isAdminOnly = $derived(user?.type === 'admin');
 	const isAdmin = $derived(user?.type === 'admin' || user?.type === 'kepala_sekolah');
 	const isGuru = $derived(
 		user?.type === 'user' || user?.type === 'wali_kelas' || user?.type === 'wali_asuh'
@@ -73,6 +75,33 @@
 {#if user?.type === 'admin' && data.storage}
 	<div class="mt-4">
 		<StorageLocationCard storage={data.storage} />
+	</div>
+{/if}
+
+{#if isAdminOnly}
+	<div class="mt-4">
+		<div class="card bg-base-100 shadow-sm">
+			<div class="card-body">
+				<h2 class="card-title">Alamat IP Cloudflare</h2>
+				<p class="text-sm text-base-content/70">
+					Aktifkan jika aplikasi diakses melalui Cloudflare Tunnel. Server akan memakai alamat IP
+					pengunjung dari header Cloudflare untuk limiter login. Perubahan berlaku setelah server
+					dijalankan ulang.
+				</p>
+				<FormEnhance action="?/toggle-cloudflare-client-ip" class="mt-2" updateAfterSuccess={false}>
+					<label class="label cursor-pointer justify-start gap-3">
+						<input
+							type="checkbox"
+							name="enabled"
+							class="toggle toggle-primary"
+							checked={data.cloudflareClientIp}
+							onchange={(event) => (event.currentTarget as HTMLInputElement).form?.requestSubmit()}
+						/>
+						<span>Gunakan CF-Connecting-IP</span>
+					</label>
+				</FormEnhance>
+			</div>
+		</div>
 	</div>
 {/if}
 

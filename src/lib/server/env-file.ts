@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import os from 'node:os';
 
 /**
  * Helpers to read/update the `.env` file that the app loads at startup
@@ -9,6 +10,10 @@ import path from 'node:path';
  */
 
 export function envFilePath(): string {
+	if (process.platform === 'win32') {
+		const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+		return path.join(localAppData, 'Rapkumer-data', '.env');
+	}
 	return path.resolve(process.cwd(), '.env');
 }
 
