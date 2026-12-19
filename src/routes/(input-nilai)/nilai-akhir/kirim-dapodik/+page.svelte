@@ -19,6 +19,11 @@
 	let sections = $state<SectionLog[]>([]);
 	let resultMessage = $state('');
 	let notif = $state<{ type: 'success' | 'error'; message: string } | null>(null);
+	let progress = $state({ phase: '', current: 0, total: 0, message: '' });
+
+	function progressLabel(message: string) {
+		return message.replace(/\s+\d+\/\d+$/, '');
+	}
 	let kelasScope = $state<'all' | 'current'>('current');
 
 	const modeDescription: Record<ModeValue, string> = {
@@ -47,10 +52,42 @@
 		form?: HTMLFormElement;
 		data?: Record<string, unknown>;
 	}) {
+		if (typeof payload?.jobId === 'string') {
+			await pollJob(payload.jobId);
+			return;
+		}
 		resultMessage = typeof payload?.message === 'string' ? payload.message : 'Proses selesai.';
 		sections = Array.isArray(payload?.sections) ? (payload.sections as SectionLog[]) : [];
 		await refreshAll();
 		notif = { type: 'success', message: resultMessage };
+	}
+
+	async function pollJob(jobId: string) {
+		for (;;) {
+			const response = await fetch(`${window.location.pathname}?job=${encodeURIComponent(jobId)}`);
+			const job = (await response.json()) as {
+				status: string;
+				phase: string;
+				current: number;
+				total: number;
+				message: string;
+				result?: { message?: string; sections?: SectionLog[] };
+				error?: string;
+			};
+			progress = job;
+			if (job.status === 'done') {
+				resultMessage = job.result?.message ?? job.message;
+				sections = job.result?.sections ?? [];
+				notif = { type: 'success', message: resultMessage };
+				await refreshAll();
+				return;
+			}
+			if (job.status === 'failed') {
+				notif = { type: 'error', message: job.error ?? 'Pengiriman gagal.' };
+				return;
+			}
+			await new Promise((resolve) => setTimeout(resolve, 500));
+		}
 	}
 
 	function handleFailure({ data }: { data?: Record<string, unknown> }) {
@@ -78,15 +115,6 @@
 	{#snippet children({ submitting, cancel })}
 		<h3 class="mb-3 text-lg font-bold">Kirim Nilai ke Dapodik</h3>
 		<div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-1">
-			{#if submitting}
-				<div class="space-y-1" role="status" aria-live="polite">
-					<div class="flex items-center justify-between text-sm">
-						<span>Pengiriman sedang berjalan...</span>
-						<span class="opacity-70">Menunggu hasil dari Dapodik</span>
-					</div>
-					<progress class="progress progress-primary w-full"></progress>
-				</div>
-			{/if}
 			<p class="text-sm opacity-70">
 				{#if kelasScope === 'all'}
 					Mengirim nilai akhir semua kelas ke aplikasi Dapodik melalui Web Service (Bearer token).
@@ -95,16 +123,6 @@
 					token).
 				{/if}
 			</p>
-
-			{#if notif}
-				<div
-					role="alert"
-					class="alert {notif.type === 'success' ? 'alert-success' : 'alert-error'} alert-soft"
-				>
-					<Icon name={notif.type === 'success' ? 'success' : 'error'} />
-					<span class="text-wrap">{notif.message}</span>
-				</div>
-			{/if}
 
 			<div class="grid grid-cols-1 gap-2">
 				<input type="hidden" name="kelas_id" value={data.kelasId ?? ''} />
@@ -193,6 +211,34 @@
 				</div>
 			{/if}
 		</div>
+		{#if submitting}
+			<div class="mt-3 shrink-0 space-y-1" role="status" aria-live="polite">
+				<div class="flex items-center justify-between text-sm">
+					<span class="text-wrap"
+						>{progressLabel(progress.message) || 'Pengiriman sedang berjalan...'}</span
+					>
+					<span class="shrink-0 opacity-70">
+						{progress.current > 0 ? `${progress.current}/${progress.total}` : 'Menyiapkan'}
+					</span>
+				</div>
+				<progress
+					class="progress progress-primary w-full"
+					max={progress.total || undefined}
+					value={progress.current || undefined}
+				></progress>
+			</div>
+		{/if}
+		{#if notif}
+			<div
+				role="alert"
+				class="alert {notif.type === 'success'
+					? 'alert-success'
+					: 'alert-error'} alert-soft mt-3 shrink-0"
+			>
+				<Icon name={notif.type === 'success' ? 'success' : 'error'} />
+				<span class="text-wrap">{notif.message}</span>
+			</div>
+		{/if}
 		<div class="modal-action grid grid-cols-2 gap-2 md:flex md:items-center">
 			<button
 				type="button"

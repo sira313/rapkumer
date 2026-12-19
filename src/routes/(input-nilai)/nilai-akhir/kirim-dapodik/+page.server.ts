@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { getDapodikSettings, runDapodikKirim, type DapodikKirimMode } from '$lib/server/dapodik';
 import { adminOnly } from '../../../pengguna/utils.server';
 import db from '$lib/server/db';
+import { createDapodikJob, updateDapodikJob } from '$lib/server/dapodik-job';
 
 export async function load({ locals, parent }) {
 	adminOnly();
@@ -46,7 +47,8 @@ export const actions = {
 		}
 
 		try {
-			const result = await runDapodikKirim({
+			const jobId = createDapodikJob();
+			void runDapodikKirim({
 				sekolahId: locals.sekolah?.id ?? null,
 				mode: mode as DapodikKirimMode,
 				urlInput: ((formData.get('url') as string | null) ?? '').trim() || null,
@@ -57,9 +59,15 @@ export const actions = {
 					null,
 				kelasId: Number(formData.get('kelas_id')) || null,
 				kelasScope: kelasScope as 'all' | 'current',
-				updaterCandidates: [locals.sekolah?.email ?? '', locals.user?.username ?? '']
-			});
-			return { message: result.message, sections: result.sections };
+				updaterCandidates: [locals.sekolah?.email ?? '', locals.user?.username ?? ''],
+				onProgress: (current, total, message) =>
+					updateDapodikJob(jobId, { phase: mode, current, total, message })
+			})
+				.then((result) =>
+					updateDapodikJob(jobId, { status: 'done', message: result.message, result })
+				)
+				.catch((e) => updateDapodikJob(jobId, { status: 'failed', error: (e as Error).message }));
+			return { jobId };
 		} catch (e) {
 			console.error('[dapodik] kirim nilai gagal:', e);
 			return fail(502, { fail: (e as Error).message || 'Kirim nilai ke Dapodik gagal.' });

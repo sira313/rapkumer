@@ -13,7 +13,10 @@
 		class?: string;
 		enctype?: HTMLFormAttributes['enctype'];
 		init?: Record<string, unknown>;
-		onsuccess?: (params: { form: HTMLFormElement; data?: Record<string, unknown> }) => void;
+		onsuccess?: (params: {
+			form: HTMLFormElement;
+			data?: Record<string, unknown>;
+		}) => void | Promise<void>;
 		onfailure?: (params: { form: HTMLFormElement; data?: Record<string, unknown> }) => void;
 		submitStateChange?: (submitting: boolean) => void;
 		showToast?: boolean;
@@ -146,7 +149,7 @@
 						if (updateAfterSuccess && update) await update({ reset: false });
 						const callForm = args.form ?? args.formElement;
 						if (callForm && onsuccess) {
-							onsuccess({ form: callForm, data: successData });
+							await onsuccess({ form: callForm, data: successData });
 						}
 						// If the server indicates the user must re-login after this action,
 						// show the toast (above) and then redirect to the login page. Keep a

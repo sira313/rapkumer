@@ -2568,7 +2568,8 @@ async function runMatev(
 	updaterId: string | null,
 	kelasDapodikId: string,
 	candidates: MatevCandidate[],
-	sections: DapodikSectionLog[]
+	sections: DapodikSectionLog[],
+	onProgress?: (current: number, total: number, message: string) => void
 ): Promise<MatevRunResult> {
 	const result: MatevRunResult = {
 		sent: 0,
@@ -2612,6 +2613,12 @@ async function runMatev(
 	const nowIso = dapodikTimestamp();
 	const failedMessages: string[] = [];
 	for (const candidate of candidates) {
+		const progressIndex = result.sent + result.failed + 1;
+		onProgress?.(
+			progressIndex - 1,
+			candidates.length,
+			`Mengirim matev ${progressIndex}/${candidates.length}`
+		);
 		// Seed memakai mapelId agar dua mapel lokal yang menunjuk referensi sama
 		// (mis. "Matematika" vs "Matematika (Kurmer)") tidak berbagi id_evaluasi.
 		const idEvaluasi =
@@ -2649,6 +2656,11 @@ async function runMatev(
 			result.failed++;
 			if (failedMessages.length < 3) failedMessages.push(call.error ?? `HTTP ${call.status}`);
 		}
+		onProgress?.(
+			progressIndex,
+			candidates.length,
+			`Mengirim matev ${progressIndex}/${candidates.length}`
+		);
 	}
 
 	sections.push({
@@ -2678,6 +2690,7 @@ async function runDapodikKirimSingle(options: {
 	/** Kandidat username/email pembanding getPengguna (email sekolah, username user aktif). */
 	updaterCandidates?: string[];
 	kelasScope?: 'all' | 'current';
+	onProgress?: (current: number, total: number, message: string) => void;
 }): Promise<DapodikSyncResult> {
 	const { mode, npsn } = options;
 	const sections: DapodikSectionLog[] = [];
@@ -2927,7 +2940,8 @@ async function runDapodikKirimSingle(options: {
 		updaterId,
 		kelasDapodikId,
 		allCandidates,
-		sections
+		sections,
+		options.onProgress
 	);
 
 	await saveDapodikSettings(sekolahId, { semesterIdDapodik: semesterId, markSyncedAt: true });
@@ -3028,6 +3042,18 @@ async function runDapodikKirimSingle(options: {
 		nilaiByMurid.set(nilai.muridId, list);
 	}
 
+	const nilaiTotal = [...nilaiByMurid.entries()].reduce((total, [muridId, rows]) => {
+		const anggotaRombelId = anggotaByMurid.get(muridId);
+		if (!anggotaRombelId) return total;
+		return (
+			total +
+			rows.filter((nilai) => {
+				const candidate = candidateByMapel.get(nilai.mataPelajaranId);
+				return Boolean(candidate && matev.idEvaluasiByMapel.get(candidate.mapelId));
+			}).length
+		);
+	}, 0);
+	let nilaiProgress = 0;
 	for (const [muridId, rows] of nilaiByMurid) {
 		const anggotaRombelId = anggotaByMurid.get(muridId);
 		if (!anggotaRombelId) continue;
@@ -3078,6 +3104,12 @@ async function runDapodikKirimSingle(options: {
 			);
 			if (call.ok) sentNilai++;
 			else failedNilai++;
+			nilaiProgress++;
+			options.onProgress?.(
+				nilaiProgress,
+				nilaiTotal,
+				`Mengirim nilai ${nilaiProgress}/${nilaiTotal}`
+			);
 		}
 		// Murid dihitung "punya nilai" hanya bila minimal satu nilai benar-benar dicoba.
 		if (adaPercobaan) tanpaNilai--;
@@ -3121,6 +3153,7 @@ export async function runDapodikKirim(options: {
 	kelasId?: number | null;
 	kelasScope?: 'all' | 'current';
 	updaterCandidates?: string[];
+	onProgress?: (current: number, total: number, message: string) => void;
 }): Promise<DapodikSyncResult> {
 	if (options.mode === 'tes-koneksi' || options.kelasScope !== 'all') {
 		return runDapodikKirimSingle(options);
@@ -3134,7 +3167,12 @@ export async function runDapodikKirim(options: {
 	let sent = 0;
 	for (const kelas of kelasRows) {
 		try {
-			const result = await runDapodikKirimSingle({ ...options, kelasId: kelas.id });
+			const result = await runDapodikKirimSingle({
+				...options,
+				kelasId: kelas.id,
+				onProgress: (current, total, message) =>
+					options.onProgress?.(current, total, `${kelas.nama}: ${message}`)
+			});
 			const failed = result.sections.some((section) => section.status === 'gagal');
 			sections.push({
 				label: kelas.nama,
