@@ -2668,7 +2668,7 @@ async function runMatev(
  * Scope = satu kelas aktif (rombongan belajar). Hanya mapel berkode Dapodik dan
  * murid ber-UUID anggota rombel yang dikirim; sisanya dilaporkan sebagai dilewati.
  */
-export async function runDapodikKirim(options: {
+async function runDapodikKirimSingle(options: {
 	sekolahId: number | null;
 	mode: DapodikKirimMode;
 	urlInput?: string | null;
@@ -2677,6 +2677,7 @@ export async function runDapodikKirim(options: {
 	kelasId?: number | null;
 	/** Kandidat username/email pembanding getPengguna (email sekolah, username user aktif). */
 	updaterCandidates?: string[];
+	kelasScope?: 'all' | 'current';
 }): Promise<DapodikSyncResult> {
 	const { mode, npsn } = options;
 	const sections: DapodikSectionLog[] = [];
@@ -3107,5 +3108,57 @@ export async function runDapodikKirim(options: {
 		message: `Kirim nilai selesai: ${sentNilai} nilai terkirim${failedNilai ? `, ${failedNilai} gagal` : ''}.`,
 		sections,
 		sekolahId
+	};
+}
+
+/** Menjalankan pengiriman secara berurutan untuk semua rombel pada sekolah. */
+export async function runDapodikKirim(options: {
+	sekolahId: number | null;
+	mode: DapodikKirimMode;
+	urlInput?: string | null;
+	tokenInput?: string | null;
+	npsn: string | null;
+	kelasId?: number | null;
+	kelasScope?: 'all' | 'current';
+	updaterCandidates?: string[];
+}): Promise<DapodikSyncResult> {
+	if (options.mode === 'tes-koneksi' || options.kelasScope !== 'all') {
+		return runDapodikKirimSingle(options);
+	}
+	if (!options.sekolahId) throw new DapodikError('Data sekolah belum tersedia.');
+	const kelasRows = await db.query.tableKelas.findMany({
+		where: eq(tableKelas.sekolahId, options.sekolahId),
+		columns: { id: true, nama: true }
+	});
+	const sections: DapodikSectionLog[] = [];
+	let sent = 0;
+	for (const kelas of kelasRows) {
+		try {
+			const result = await runDapodikKirimSingle({ ...options, kelasId: kelas.id });
+			const failed = result.sections.some((section) => section.status === 'gagal');
+			sections.push({
+				label: kelas.nama,
+				status: failed ? 'gagal' : 'ok',
+				detail: result.message
+			});
+			sections.push(
+				...result.sections.map((section) => ({
+					...section,
+					label: `${kelas.nama}: ${section.label}`
+				}))
+			);
+			sent++;
+		} catch (error) {
+			sections.push({
+				label: kelas.nama,
+				status: 'gagal',
+				detail: (error as Error).message || 'Pengiriman kelas gagal.'
+			});
+		}
+	}
+	return {
+		message: `Pengiriman selesai untuk ${sent} dari ${kelasRows.length} kelas.`,
+		sections,
+		sekolahId: options.sekolahId
 	};
 }

@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { getDapodikSettings, runDapodikKirim, type DapodikKirimMode } from '$lib/server/dapodik';
 import { adminOnly } from '../../../pengguna/utils.server';
+import db from '$lib/server/db';
 
 export async function load({ locals, parent }) {
 	adminOnly();
@@ -8,13 +9,20 @@ export async function load({ locals, parent }) {
 	const sekolahId = locals.sekolah?.id ?? null;
 	const settings = sekolahId ? await getDapodikSettings(sekolahId) : null;
 	const { kelasAktif } = await parent();
+	const kelasList = sekolahId
+		? await db.query.tableKelas.findMany({
+				where: (kelas, { eq }) => eq(kelas.sekolahId, sekolahId),
+				columns: { id: true, nama: true }
+			})
+		: [];
 
 	return {
 		meta: { title: 'Kirim Nilai ke Dapodik' },
 		settings,
 		npsn: settings?.npsn || locals.sekolah?.npsn || '',
 		kelasId: kelasAktif?.id ?? null,
-		kelasNama: kelasAktif?.nama ?? null
+		kelasNama: kelasAktif?.nama ?? null,
+		kelasList
 	};
 }
 
@@ -29,7 +37,11 @@ export const actions = {
 		if (!MODES.includes(mode as DapodikKirimMode)) {
 			return fail(400, { fail: 'Pilih salah satu mode pengiriman.' });
 		}
-		if (mode !== 'tes-koneksi' && !Number(formData.get('kelas_id'))) {
+		const kelasScope = ((formData.get('kelas_scope') as string | null) ?? 'current').trim();
+		if (!['all', 'current'].includes(kelasScope)) {
+			return fail(400, { fail: 'Cakupan kelas tidak valid.' });
+		}
+		if (mode !== 'tes-koneksi' && kelasScope === 'current' && !Number(formData.get('kelas_id'))) {
 			return fail(400, { fail: 'Pilih kelas aktif terlebih dahulu.' });
 		}
 
@@ -44,6 +56,7 @@ export const actions = {
 					locals.sekolah?.npsn?.trim() ||
 					null,
 				kelasId: Number(formData.get('kelas_id')) || null,
+				kelasScope: kelasScope as 'all' | 'current',
 				updaterCandidates: [locals.sekolah?.email ?? '', locals.user?.username ?? '']
 			});
 			return { message: result.message, sections: result.sections };

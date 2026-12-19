@@ -19,6 +19,7 @@
 	let sections = $state<SectionLog[]>([]);
 	let resultMessage = $state('');
 	let notif = $state<{ type: 'success' | 'error'; message: string } | null>(null);
+	let kelasScope = $state<'all' | 'current'>('current');
 
 	const modeDescription: Record<ModeValue, string> = {
 		'tes-koneksi': 'Berfungsi untuk melakukan tes koneksi dapodik melalui bearer token.',
@@ -74,12 +75,25 @@
 	onsuccess={handleSuccess}
 	onfailure={handleFailure}
 >
-	{#snippet children({ submitting })}
+	{#snippet children({ submitting, cancel })}
 		<h3 class="mb-3 text-lg font-bold">Kirim Nilai ke Dapodik</h3>
 		<div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-1">
+			{#if submitting}
+				<div class="space-y-1" role="status" aria-live="polite">
+					<div class="flex items-center justify-between text-sm">
+						<span>Pengiriman sedang berjalan...</span>
+						<span class="opacity-70">Menunggu hasil dari Dapodik</span>
+					</div>
+					<progress class="progress progress-primary w-full"></progress>
+				</div>
+			{/if}
 			<p class="text-sm opacity-70">
-				Mengirim nilai akhir kelas {data.kelasNama ?? '-'} ke aplikasi Dapodik melalui Web Service (Bearer
-				token).
+				{#if kelasScope === 'all'}
+					Mengirim nilai akhir semua kelas ke aplikasi Dapodik melalui Web Service (Bearer token).
+				{:else}
+					Mengirim nilai akhir {data.kelasNama ?? '-'} ke aplikasi Dapodik melalui Web Service (Bearer
+					token).
+				{/if}
 			</p>
 
 			{#if notif}
@@ -94,6 +108,20 @@
 
 			<div class="grid grid-cols-1 gap-2">
 				<input type="hidden" name="kelas_id" value={data.kelasId ?? ''} />
+				<div class="fieldset">
+					<legend class="fieldset-legend">Cakupan Kelas</legend>
+					<select
+						bind:value={kelasScope}
+						name="kelas_scope"
+						class="select w-full bg-base-200 dark:bg-base-300 dark:border-none"
+					>
+						<option value="current">Kelas Ini Saja ({data.kelasNama ?? '-'})</option>
+						<option value="all">Semua Kelas ({data.kelasList?.length ?? 0})</option>
+					</select>
+					<p class="label text-wrap">
+						Semua Kelas mengirim matev dan nilai secara berurutan untuk setiap kelas.
+					</p>
+				</div>
 
 				<div class="fieldset">
 					<legend class="fieldset-legend">Token</legend>
@@ -169,10 +197,10 @@
 			<button
 				type="button"
 				class="btn btn-soft shadow-none md:w-auto md:mr-auto"
-				onclick={() => history.back()}
+				onclick={() => (submitting ? cancel() : history.back())}
 			>
 				<Icon name="close" />
-				Tutup
+				{submitting ? 'Batalkan pengiriman' : 'Batal'}
 			</button>
 			<button class="btn btn-primary shadow-none md:w-auto" disabled={submitting}>
 				{#if submitting}

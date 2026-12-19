@@ -7,7 +7,7 @@
 	import { toast } from './toast.svelte';
 
 	export interface Props {
-		children: Snippet<[{ submitting: boolean; invalid: boolean }]>;
+		children: Snippet<[{ submitting: boolean; invalid: boolean; cancel: () => void }]>;
 		action: string;
 		id?: string;
 		class?: string;
@@ -40,6 +40,7 @@
 	let submitting = $state(false);
 	let invalid = $state(true);
 	let formEl: HTMLFormElement | null = null;
+	let cancelSubmit = $state<() => void>(() => {});
 
 	type GenericActionResult = ActionResult<Record<string, unknown>, Record<string, unknown>>;
 
@@ -90,8 +91,13 @@
 		return undefined;
 	}
 
-	const enhancedSubmit: SubmitFunction = () => {
+	const enhancedSubmit: SubmitFunction = ({ cancel }) => {
 		submitting = true;
+		cancelSubmit = () => {
+			cancel();
+			submitting = false;
+			cancelSubmit = () => {};
+		};
 		return async (args: {
 			result?: SubmitOutcome;
 			update?: ((opts?: { reset?: boolean }) => Promise<void>) | undefined;
@@ -224,6 +230,7 @@
 				toast(`Gagal mengirim formulir`, 'error');
 			} finally {
 				submitting = false;
+				cancelSubmit = () => {};
 				const localForm = args.form ?? args.formElement;
 				invalid = !(localForm && (localForm as HTMLFormElement).checkValidity());
 			}
@@ -272,5 +279,5 @@
 	oninput={() => (invalid = !(formEl && formEl.checkValidity()))}
 	onchange={() => (invalid = !(formEl && formEl.checkValidity()))}
 >
-	{@render children({ submitting, invalid })}
+	{@render children({ submitting, invalid, cancel: cancelSubmit })}
 </form>
