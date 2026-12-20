@@ -73,10 +73,17 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 	if (url.pathname.startsWith('/pesan/')) {
 		const username = url.pathname.split('/')[2];
 		const chatUser = username
-			? await db.query.tableAuthUser.findFirst({
-					where: eq(tableAuthUser.username, username),
-					columns: { username: true, namaLengkap: true }
-				})
+			? (
+					await db.query.tableAuthUser.findMany({
+						columns: { username: true, namaLengkap: true }
+					})
+				).find(
+					(user) =>
+						user.username
+							.toLowerCase()
+							.replace(/[^a-z0-9]+/g, '-')
+							.replace(/^-|-$/g, '') === username
+				)
 			: null;
 		if (chatUser) meta.title = `Pesan - ${chatUser.namaLengkap ?? chatUser.username}`;
 	}
@@ -89,6 +96,13 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 				.from(tablePesan)
 				.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
 		: Promise.resolve([{ count: 0 }]);
+	const latestIncomingMessagePromise = user
+		? db.query.tablePesan.findFirst({
+				columns: { id: true, isi: true, createdAt: true },
+				where: and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)),
+				orderBy: (message, { desc }) => [desc(message.createdAt)]
+			})
+		: Promise.resolve(null);
 	const academicContext = sekolah?.id ? await resolveSekolahAcademicContext(sekolah.id) : null;
 
 	// Presensi guru feature toggle (per active sekolah + tahun ajaran). Defaults to
@@ -445,6 +459,10 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 	if (presensiSetting) presensiGuruEnabled = presensiSetting.presensiGuruEnabled ?? true;
 
 	if (user) {
+		const profilePhoto = await db.query.tableAuthUser.findFirst({
+			columns: { fotoProfil: true },
+			where: eq(tableAuthUser.id, user.id)
+		});
 		const userType = (user as { type?: string }).type;
 		const canManageMapel = userType !== 'wali_asuh' && userType !== 'wali_asrama';
 		const canEditUrutan =
@@ -462,7 +480,10 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 			pegawaiName: pegawaiRecord?.nama ?? null,
 			canManageMapel,
 			canEditUrutan,
-			canAddImportMapel
+			canAddImportMapel,
+			fotoUrl: profilePhoto?.fotoProfil
+				? `/api/foto-profil/${profilePhoto.fotoProfil.split('/').at(-1)}`
+				: null
 		});
 	}
 
@@ -493,6 +514,7 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		presensiGuruEnabled,
 		activeSemesterTipe: academicContext?.activeSemesterTipe ?? null,
 		academicContext,
-		unreadChatCount: Number((await unreadChatCountPromise)[0]?.count ?? 0)
+		unreadChatCount: Number((await unreadChatCountPromise)[0]?.count ?? 0),
+		latestIncomingMessage: await latestIncomingMessagePromise
 	};
 };

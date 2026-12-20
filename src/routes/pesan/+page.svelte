@@ -40,21 +40,18 @@
 			if (messageList) messageList.scrollTop = messageList.scrollHeight;
 		});
 	});
-	$effect(() => {
-		if (typeof Notification === 'undefined' || !data.messages?.length) return;
-		const newest = data.messages
-			.filter((message) => message.penerimaId === data.currentUserId)
-			.at(-1);
-		if (!newest) return;
-		const seenKey = `rapkumer-pesan-seen-${data.currentUserId}`;
-		const seenId = Number(localStorage.getItem(seenKey) ?? 0);
-		if (!newest.dibaca && newest.id > seenId && Notification.permission === 'granted') {
-			localStorage.setItem(seenKey, String(newest.id));
-			new Notification('Pesan baru', { body: newest.isi });
-		}
-	});
 	function aktifkanNotifikasi() {
 		if (typeof Notification !== 'undefined') Notification.requestPermission();
+	}
+	function kirimDenganEnter(event: KeyboardEvent) {
+		if (
+			event.key !== 'Enter' ||
+			event.shiftKey ||
+			/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+		)
+			return;
+		event.preventDefault();
+		(event.currentTarget as HTMLTextAreaElement).form?.requestSubmit();
 	}
 </script>
 
@@ -82,12 +79,24 @@
 				{#each users as user (user.id)}
 					{#if user.id !== data.currentUserId}
 						<a
-							class="btn btn-ghost h-auto min-h-12 w-full justify-start py-2 text-left"
+							class="btn btn-ghost h-auto min-h-12 w-full justify-start px-2 py-2 text-left"
 							href={`/pesan/${user.username
 								.toLowerCase()
 								.replace(/[^a-z0-9]+/g, '-')
 								.replace(/^-|-$/g, '')}`}
 						>
+							<div class="avatar indicator mr-2">
+								<span
+									class="indicator-item status status-success -translate-x-1"
+									class:hidden={!user.online}
+								></span>
+								<div class="w-10 rounded-full bg-base-300">
+									{#if user.fotoUrl}<img src={user.fotoUrl} alt="" />{:else}<Icon
+											name="user"
+											class="m-2 text-2xl"
+										/>{/if}
+								</div>
+							</div>
 							<span class="min-w-0 flex-1"
 								><strong class="block truncate">{user.namaLengkap || user.username}</strong><small
 									class="block truncate text-base-content/60">{lastMessage(user.id)}</small
@@ -107,11 +116,22 @@
 	>
 		<div class="flex min-h-0 flex-1 flex-col">
 			<div class="mb-4 flex items-center">
-				{#if selectedName}<h2 class="text-lg font-semibold">{selectedName}</h2>{:else}<h2
-						class="text-lg font-semibold"
-					>
-						Pilih percakapan
-					</h2>{/if}
+				{#if selectedName}
+					{@const selectedUser = users.find((user) => user.id === selected)}
+					<div class="avatar indicator mr-3">
+						<span
+							class="indicator-item status status-success -translate-x-1"
+							class:hidden={!selectedUser?.online}
+						></span>
+						<div class="w-10 rounded-full bg-base-300">
+							{#if selectedUser?.fotoUrl}<img src={selectedUser.fotoUrl} alt="" />{:else}<Icon
+									name="user"
+									class="m-2 text-2xl"
+								/>{/if}
+						</div>
+					</div>
+					<h2 class="text-lg font-semibold">{selectedName}</h2>
+				{:else}<h2 class="text-lg font-semibold">Pilih percakapan</h2>{/if}
 			</div>
 			<div bind:this={messageList} class="flex-1 space-y-3 overflow-y-auto rounded-box p-4">
 				{#if !selected}<div
@@ -145,6 +165,7 @@
 					<input type="hidden" name="penerimaId" value={selected} />
 					<textarea
 						name="isi"
+						onkeydown={kirimDenganEnter}
 						class="textarea bg-base-200 dark:bg-base-300 min-h-12 max-h-32 min-w-0 flex-1 resize-y dark:border-none"
 						placeholder="Tulis pesan..."
 						required

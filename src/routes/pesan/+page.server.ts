@@ -1,6 +1,6 @@
 import db from '$lib/server/db';
-import { tableAuthUser, tablePesan } from '$lib/server/db/schema';
-import { and, desc, eq, or } from 'drizzle-orm';
+import { tableAuthSession, tableAuthUser, tablePesan } from '$lib/server/db/schema';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
 
 export async function load({ locals }) {
@@ -9,7 +9,8 @@ export async function load({ locals }) {
 		.select({
 			id: tableAuthUser.id,
 			username: tableAuthUser.username,
-			namaLengkap: tableAuthUser.namaLengkap
+			namaLengkap: tableAuthUser.namaLengkap,
+			fotoProfil: tableAuthUser.fotoProfil
 		})
 		.from(tableAuthUser)
 		.orderBy(tableAuthUser.username);
@@ -23,7 +24,20 @@ export async function load({ locals }) {
 			.orderBy(desc(tablePesan.createdAt))
 			.limit(100)
 	).reverse();
-	return { users, messages, currentUserId: locals.user.id, isAdmin: locals.user.type === 'admin' };
+	const activeSessions = await db
+		.select({ userId: tableAuthSession.userId })
+		.from(tableAuthSession)
+		.where(sql`${tableAuthSession.expiresAt} > ${new Date().toISOString()}`);
+	return {
+		users: users.map((u) => ({
+			...u,
+			online: activeSessions.some((s) => s.userId === u.id),
+			fotoUrl: u.fotoProfil ? `/api/foto-profil/${u.fotoProfil.split('/').at(-1)}` : null
+		})),
+		messages,
+		currentUserId: locals.user.id,
+		isAdmin: locals.user.type === 'admin'
+	};
 }
 
 export const actions = {

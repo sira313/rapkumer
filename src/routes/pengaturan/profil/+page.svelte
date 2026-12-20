@@ -2,6 +2,8 @@
 	/* eslint-disable svelte/no-navigation-without-resolve -- page uses links for internal navigation */
 	import FormEnhance from '$lib/components/form-enhance.svelte';
 	import Icon from '$lib/components/icon.svelte';
+	import { showModal } from '$lib/components/global-modal.svelte';
+	import ProfilePhotoUploadModal from '$lib/components/profile-photo-upload-modal.svelte';
 	import { jenisKelamin } from '$lib/statics';
 	import {
 		golonganByStatus,
@@ -42,6 +44,16 @@
 	const pangkat = $derived(
 		isGajiBerkalaLocked ? '-' : golongan ? (pangkatByGolongan[golongan] ?? '') : ''
 	);
+	const fotoUrl = $derived(
+		profile?.fotoProfil ? `/api/foto-profil/${profile.fotoProfil.split('/').at(-1)}` : null
+	);
+	function bukaUploadFoto() {
+		showModal({
+			title: 'Ganti foto profil',
+			body: ProfilePhotoUploadModal,
+			bodyProps: { onSaved: () => location.reload() }
+		});
+	}
 
 	$effect(() => {
 		if (golonganOptions.length > 0) {
@@ -69,14 +81,29 @@
 
 <section class="card bg-base-100 rounded-lg border border-none p-6 shadow-md">
 	<div class="space-y-4">
-		<header class="space-y-2">
-			<h1 class="text-2xl font-bold">Edit Profil</h1>
-			<p class="text-base-content/70 text-sm">
-				Perbarui informasi profil pribadi Anda. Data tersimpan di akun {profile?.username ?? ''}.
-			</p>
+		<header class="flex items-center justify-between gap-4">
+			<div class="space-y-2">
+				<h1 class="text-2xl font-bold">Edit Profil</h1>
+				<p class="text-base-content/70 text-sm">
+					Perbarui informasi profil pribadi Anda. Data tersimpan di akun {profile?.username ?? ''}.
+				</p>
+			</div>
+			<button
+				type="button"
+				class="avatar rounded-full"
+				onclick={bukaUploadFoto}
+				title="Ganti foto profil"
+				aria-label="Ganti foto profil"
+				><div class="w-20 rounded-full bg-base-300">
+					{#if fotoUrl}<img src={fotoUrl} alt="Foto profil" />{:else}<Icon
+							name="user"
+							class="m-4 text-5xl"
+						/>{/if}
+				</div></button
+			>
 		</header>
 
-		<FormEnhance action="?/save">
+		<FormEnhance action="?/save" enctype="multipart/form-data">
 			{#snippet children({ submitting })}
 				<div class="flex flex-col gap-2 sm:flex-row">
 					<fieldset class="fieldset flex-1">

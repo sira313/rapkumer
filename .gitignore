@@ -33,6 +33,7 @@ vite.config.ts.timestamp-*
 /data/ttd
 # Uploaded photos
 /data/uploads
+/data/foto-profil
 # Bell sounds
 /data/sounds
 # Dinas luar attachments (undangan PDF, SPPD bukti PDF & foto)

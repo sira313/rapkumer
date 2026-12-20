@@ -291,6 +291,8 @@ export async function ensureCoreSchema() {
 		['status_kepegawaian', 'TEXT'],
 		['golongan', 'TEXT'],
 		['jabatan', 'TEXT'],
+		['foto_profil', 'TEXT'],
+		['foto_profil_type', 'TEXT'],
 		['pangkat', 'TEXT'],
 		['tanggal_pangkat', 'TEXT'],
 		['tanggal_diangkat', 'TEXT'],

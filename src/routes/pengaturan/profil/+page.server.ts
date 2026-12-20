@@ -4,6 +4,7 @@ import { resolveProfileFields } from '$lib/profile';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { deleteProfilePhoto, saveProfilePhoto } from '$lib/server/foto-profil';
 
 function toNullableString(value: FormDataEntryValue | null) {
 	if (value == null) return null;
@@ -33,7 +34,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			tanggalDiangkat: true,
 			tanggalBekerja: true,
 			tanggalGajiBerkala: true,
-			pegawaiId: true
+			pegawaiId: true,
+			fotoProfil: true
 		},
 		with: {
 			// nama & NIP terintegrasi dengan data pegawai (diset di halaman /pengguna dan /kelas)
@@ -52,6 +54,33 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
+	uploadPhoto: async ({ request, locals }) => {
+		if (!locals.user) throw redirect(303, '/login');
+		const file = (await request.formData()).get('fotoProfil');
+		if (!(file instanceof File) || file.size === 0)
+			return fail(400, { message: 'Pilih foto profil.' });
+		try {
+			const savedPhoto = await saveProfilePhoto(locals.user.id, file);
+			const old = await db.query.tableAuthUser.findFirst({
+				columns: { fotoProfil: true },
+				where: eq(tableAuthUser.id, locals.user.id)
+			});
+			await db
+				.update(tableAuthUser)
+				.set({
+					fotoProfil: savedPhoto.path,
+					fotoProfilType: savedPhoto.mimeType,
+					updatedAt: new Date().toISOString()
+				})
+				.where(eq(tableAuthUser.id, locals.user.id));
+			if (old?.fotoProfil) await deleteProfilePhoto(old.fotoProfil);
+			return { success: true };
+		} catch (error) {
+			return fail(400, {
+				message: error instanceof Error ? error.message : 'Foto profil tidak valid.'
+			});
+		}
+	},
 	save: async ({ request, locals }) => {
 		if (!locals.user) throw redirect(303, '/login');
 

@@ -62,6 +62,8 @@ export const tableAuthUser = sqliteTable(
 		}),
 		golongan: text(),
 		jabatan: text(),
+		fotoProfil: text(),
+		fotoProfilType: text(),
 		pangkat: text(),
 		tanggalPangkat: text(),
 		tanggalDiangkat: text(),

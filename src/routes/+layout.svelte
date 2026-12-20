@@ -31,6 +31,24 @@
 	const menuExpanded = new StorageState<boolean>('menu-expanded');
 	let stoppingServer = $state(false);
 	let loggingOut = $state(false);
+	let lastNotifiedMessageId = $state(0);
+
+	$effect(() => {
+		if (!data.user || page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/'))
+			return;
+		const message = data.latestIncomingMessage;
+		if (!message || message.id <= lastNotifiedMessageId) return;
+		lastNotifiedMessageId = message.id;
+		if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+			new Notification('Pesan baru', { body: message.isi });
+		}
+	});
+
+	$effect(() => {
+		if (!data.user) return;
+		const refresh = window.setInterval(() => void invalidate('app:pesan'), 3000);
+		return () => window.clearInterval(refresh);
+	});
 
 	// Close the mobile drawer when a menu item triggers client-side navigation.
 	// The toggle checkbox lives in the layout (survives soft navigation), so

@@ -318,7 +318,11 @@
 							<div
 								class="bg-base-300 dark:bg-base-200 flex h-14 w-14 items-center justify-center rounded-full"
 							>
-								<Icon name="user" class="text-4xl" />
+								{#if (user as unknown as { fotoUrl?: string | null })?.fotoUrl}<img
+										src={(user as unknown as { fotoUrl: string }).fotoUrl}
+										alt="Foto profil"
+										class="h-full w-full rounded-full object-cover"
+									/>{:else}<Icon name="user" class="text-4xl" />{/if}
 							</div>
 							<div class="flex flex-col gap-1">
 								<!-- Nama wali kelas -->
