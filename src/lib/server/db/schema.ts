@@ -88,6 +88,19 @@ export const tableAuthSession = sqliteTable(
 	(table) => [unique().on(table.tokenHash), index('auth_session_user_id_idx').on(table.userId)]
 );
 
+export const tablePesan = sqliteTable('pesan', {
+	id: int().primaryKey({ autoIncrement: true }),
+	pengirimId: int()
+		.references(() => tableAuthUser.id)
+		.notNull(),
+	penerimaId: int().references(() => tableAuthUser.id),
+	judul: text().notNull().default('Pesan'),
+	isi: text().notNull(),
+	replyToId: int().references((): AnySQLiteColumn => tablePesan.id),
+	dibaca: int({ mode: 'boolean' }).notNull().default(false),
+	...audit
+});
+
 export const tableAlamat = sqliteTable('alamat', {
 	id: int().primaryKey({ autoIncrement: true }),
 	jalan: text().notNull(),

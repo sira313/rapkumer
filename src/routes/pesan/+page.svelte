@@ -1,0 +1,158 @@
+<script lang="ts">
+	import { tick } from 'svelte';
+	import Icon from '$lib/components/icon.svelte';
+
+	let { data, form } = $props();
+	let selected = $state<number | 'all' | null>(null);
+	let messageList: HTMLDivElement;
+	let messages = $derived(data.messages ?? []);
+	let users = $derived(data.users ?? []);
+	const nameOf = (id: number) =>
+		users.find((u) => u.id === id)?.namaLengkap ||
+		users.find((u) => u.id === id)?.username ||
+		'Pengguna';
+	const unreadCount = (userId: number) =>
+		messages.filter(
+			(message) =>
+				message.pengirimId === userId &&
+				message.penerimaId === data.currentUserId &&
+				!message.dibaca
+		).length;
+	const lastMessage = (userId: number) =>
+		messages
+			.filter((message) => message.pengirimId === userId || message.penerimaId === userId)
+			.at(-1)?.isi ?? 'Kirim pesan baru';
+	const selectedName = $derived(
+		selected === 'all' ? 'Semua pengguna' : selected ? nameOf(selected) : null
+	);
+	const roomMessages = $derived(
+		messages.filter(
+			(message) =>
+				selected === 'all' ||
+				(message.pengirimId === data.currentUserId && message.penerimaId === selected) ||
+				(message.penerimaId === data.currentUserId && message.pengirimId === selected)
+		)
+	);
+	$effect(() => {
+		selected;
+		roomMessages.length;
+		void tick().then(() => {
+			if (messageList) messageList.scrollTop = messageList.scrollHeight;
+		});
+	});
+	$effect(() => {
+		if (typeof Notification === 'undefined' || !data.messages?.length) return;
+		const newest = data.messages
+			.filter((message) => message.penerimaId === data.currentUserId)
+			.at(-1);
+		if (!newest) return;
+		const seenKey = `rapkumer-pesan-seen-${data.currentUserId}`;
+		const seenId = Number(localStorage.getItem(seenKey) ?? 0);
+		if (!newest.dibaca && newest.id > seenId && Notification.permission === 'granted') {
+			localStorage.setItem(seenKey, String(newest.id));
+			new Notification('Pesan baru', { body: newest.isi });
+		}
+	});
+	function aktifkanNotifikasi() {
+		if (typeof Notification !== 'undefined') Notification.requestPermission();
+	}
+</script>
+
+<svelte:head><title>Pesan dan Notifikasi</title></svelte:head>
+<div
+	class="flex h-[calc(100dvh-10.2rem)] min-h-0 flex-col gap-4 lg:h-[calc(100dvh-6.6rem)] lg:flex-row"
+>
+	<aside
+		class="card bg-base-100 h-full overflow-hidden rounded-lg border border-none p-4 shadow-md lg:w-72"
+	>
+		<div class="flex min-h-0 flex-col lg:h-full">
+			<div class="mb-4 flex items-start justify-between gap-3">
+				<div>
+					<h1 class="text-xl font-bold">Pesan</h1>
+					<p class="text-base-content/80 mt-1 text-sm">Percakapan Anda</p>
+				</div>
+				<button
+					class="btn btn-ghost btn-square btn-sm shadow-none"
+					onclick={aktifkanNotifikasi}
+					aria-label="Aktifkan notifikasi"
+					title="Aktifkan notifikasi"><Icon name="bell" class="h-5 w-5" /></button
+				>
+			</div>
+			<div class="min-h-0 flex-1 space-y-1 overflow-y-auto">
+				{#each users as user (user.id)}
+					{#if user.id !== data.currentUserId}
+						<a
+							class="btn btn-ghost h-auto min-h-12 w-full justify-start py-2 text-left"
+							href={`/pesan/${user.username
+								.toLowerCase()
+								.replace(/[^a-z0-9]+/g, '-')
+								.replace(/^-|-$/g, '')}`}
+						>
+							<span class="min-w-0 flex-1"
+								><strong class="block truncate">{user.namaLengkap || user.username}</strong><small
+									class="block truncate text-base-content/60">{lastMessage(user.id)}</small
+								></span
+							>
+							{#if unreadCount(user.id) > 0}<span class="badge badge-primary badge-sm shrink-0"
+									>{unreadCount(user.id)}</span
+								>{/if}
+						</a>
+					{/if}
+				{/each}
+			</div>
+		</div>
+	</aside>
+	<main
+		class="card bg-base-100 hidden h-full min-h-0 flex-1 overflow-hidden rounded-lg border border-none p-4 shadow-md lg:block"
+	>
+		<div class="flex min-h-0 flex-1 flex-col">
+			<div class="mb-4 flex items-center">
+				{#if selectedName}<h2 class="text-lg font-semibold">{selectedName}</h2>{:else}<h2
+						class="text-lg font-semibold"
+					>
+						Pilih percakapan
+					</h2>{/if}
+			</div>
+			<div bind:this={messageList} class="flex-1 space-y-3 overflow-y-auto rounded-box p-4">
+				{#if !selected}<div
+						class="flex h-full flex-1 items-center justify-center text-center opacity-60"
+					>
+						Pilih percakapan untuk mulai berkirim pesan.
+					</div>
+				{:else if roomMessages.length === 0}<div
+						class="flex h-full items-center justify-center text-center opacity-60"
+					>
+						Belum ada pesan. Mulai percakapan ini.
+					</div>{/if}
+				{#each roomMessages as message (message.id)}
+					<div
+						class={message.pengirimId === data.currentUserId ? 'chat chat-end' : 'chat chat-start'}
+					>
+						<div class="chat-bubble">
+							<div class="whitespace-pre-wrap break-words">{message.isi}</div>
+							<div
+								class:text-right={message.pengirimId === data.currentUserId}
+								class="mt-1 text-left text-[10px] leading-none opacity-60"
+							>
+								{new Date(message.createdAt).toLocaleString('id-ID')}
+							</div>
+						</div>
+					</div>
+				{/each}
+			</div>
+			{#if selected}
+				<form method="POST" action="?/kirim" class="mt-4 flex flex-col gap-2 sm:flex-row">
+					<input type="hidden" name="penerimaId" value={selected} />
+					<textarea
+						name="isi"
+						class="textarea bg-base-200 dark:bg-base-300 min-h-12 max-h-32 min-w-0 flex-1 resize-y dark:border-none"
+						placeholder="Tulis pesan..."
+						required
+						rows="1"></textarea>
+					<button class="btn btn-primary"><Icon name="telegram" />Kirim</button>
+				</form>
+			{/if}
+			{#if form?.error}<p class="text-error">{form.error}</p>{/if}
+		</div>
+	</main>
+</div>

@@ -23,6 +23,7 @@ import { ensureJadwalBellSchema } from './ensure-jadwal-bell';
 import { ensureLoginAttemptsSchema } from './ensure-login-attempts';
 import { ensurePermissionMigration } from './ensure-permission-migration';
 import { ensurePresensiSettingsSchema } from './ensure-presensi-settings';
+import { ensurePesanSchema } from './ensure-pesan';
 import { resetEnsuredSchemas } from './ensure-helper';
 
 let startupEnsuresDone = false;
@@ -35,6 +36,11 @@ let startupEnsuresDone = false;
 export async function runStartupEnsures() {
 	if (startupEnsuresDone) return;
 	await ensureCoreSchema();
+	try {
+		await ensurePesanSchema();
+	} catch (error) {
+		if (!String(error).toLowerCase().includes('duplicate column')) throw error;
+	}
 	await ensureAcademicModulesSchema();
 	await ensureJadwalBellSchema();
 	await ensurePresensiSettingsSchema();

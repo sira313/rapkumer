@@ -1,6 +1,8 @@
 <script lang="ts">
 	/* eslint-disable svelte/no-navigation-without-resolve */
 	import { page } from '$app/state';
+	import { invalidate } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import { StorageState } from '$lib/state.svelte';
 	import { searchQueryMarker } from '$lib/utils';
 	import Icon from './icon.svelte';
@@ -8,6 +10,13 @@
 	import { isPathHiddenForUser } from './menu-access';
 
 	const defaultExpanded = new StorageState<boolean>('menu-expanded');
+
+	onMount(() => {
+		const refreshUnreadChats = window.setInterval(() => {
+			void invalidate('app:pesan');
+		}, 3000);
+		return () => window.clearInterval(refreshUnreadChats);
+	});
 
 	let {
 		search = $bindable(''),
@@ -39,6 +48,9 @@
 
 	const presensiGuruEnabled = $derived(
 		(page.data as { presensiGuruEnabled?: boolean } | null)?.presensiGuruEnabled ?? true
+	);
+	const unreadChatCount = $derived(
+		(page.data as { unreadChatCount?: number } | null)?.unreadChatCount ?? 0
 	);
 
 	const kelasAktif = $derived(
@@ -186,6 +198,9 @@
 		<Icon name={item.icon} />
 	{/if}
 	<span>{@html searchQueryMarker(search, item.title)}</span>
+	{#if item.path === '/pesan' && unreadChatCount > 0}
+		<span class="badge badge-primary badge-sm">{unreadChatCount}</span>
+	{/if}
 	{#if search && item.tags?.length}
 		<div class="badge badge-xs badge-accent" title="Termasuk di dalam menu">tag</div>
 	{/if}

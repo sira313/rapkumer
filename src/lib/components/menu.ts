@@ -139,6 +139,11 @@ export const appMenuItems: MenuItem[] = [
 		]
 	},
 	{
+		title: 'Pesan dan Notifikasi',
+		icon: 'message-square',
+		path: '/pesan'
+	},
+	{
 		title: 'Cetak Dokumen',
 		icon: 'print',
 		path: '/cetak'

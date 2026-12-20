@@ -6,7 +6,9 @@ import {
 	tablePegawai,
 	tableAuthUserKelas,
 	tableAuthUserMataPelajaran,
-	tablePresensiSettings
+	tablePresensiSettings,
+	tablePesan,
+	tableAuthUser
 } from '$lib/server/db/schema';
 import { cookieNames, findTitleByPath } from '$lib/utils.js';
 import { redirect } from '@sveltejs/kit';
@@ -61,15 +63,32 @@ async function verifyWaliKelasAccess(
 
 export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) => {
 	depends('app:presensi-guru-enabled');
+	depends('app:pesan');
 
 	const meta: PageMeta = {
 		title:
 			url.pathname === '/' ? 'Rapkumer - Administrasi Guru Terpadu' : findTitleByPath(url.pathname),
 		description: ''
 	};
+	if (url.pathname.startsWith('/pesan/')) {
+		const username = url.pathname.split('/')[2];
+		const chatUser = username
+			? await db.query.tableAuthUser.findFirst({
+					where: eq(tableAuthUser.username, username),
+					columns: { username: true, namaLengkap: true }
+				})
+			: null;
+		if (chatUser) meta.title = `Pesan - ${chatUser.namaLengkap ?? chatUser.username}`;
+	}
 
 	const sekolah = locals.sekolah;
 	const user = locals.user ?? null;
+	const unreadChatCountPromise = user
+		? db
+				.select({ count: sql<number>`count(distinct ${tablePesan.pengirimId})` })
+				.from(tablePesan)
+				.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
+		: Promise.resolve([{ count: 0 }]);
 	const academicContext = sekolah?.id ? await resolveSekolahAcademicContext(sekolah.id) : null;
 
 	// Presensi guru feature toggle (per active sekolah + tahun ajaran). Defaults to
@@ -473,6 +492,7 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		hasMataPelajaran,
 		presensiGuruEnabled,
 		activeSemesterTipe: academicContext?.activeSemesterTipe ?? null,
-		academicContext
+		academicContext,
+		unreadChatCount: Number((await unreadChatCountPromise)[0]?.count ?? 0)
 	};
 };

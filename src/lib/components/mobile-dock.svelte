@@ -95,7 +95,7 @@
 </script>
 
 {#if user}
-	<nav class="dock z-40 md:hidden">
+	<nav class="dock z-40 lg:hidden">
 		<a
 			href={resolve('/')}
 			class:dock-active={isActive('/')}
@@ -134,7 +134,7 @@
 
 	<dialog
 		bind:this={sheetEl}
-		class="modal modal-bottom md:hidden"
+		class="modal modal-bottom lg:hidden"
 		aria-label="Menu aplikasi"
 		onclose={() => {
 			// Covers Escape and backdrop dismissals too, which don't go through

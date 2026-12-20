@@ -194,6 +194,9 @@
 	const isPresensiMuridPage = $derived(page.url.pathname.startsWith('/presensi-murid'));
 	const isJurnalMengajarPage = $derived(page.url.pathname.startsWith('/jurnal-mengajar'));
 	const isCetakPage = $derived(page.url.pathname.startsWith('/cetak'));
+	const isPesanPage = $derived(
+		page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/')
+	);
 
 	const disableInteraction = $derived(
 		data.user?.type === 'user' &&
@@ -316,7 +319,11 @@
 					data-scroll-container
 					class="max-h-[calc(100dvh-4.2rem)] min-h-[calc(100dvh-4.2rem)] max-w-none overflow-y-auto overscroll-contain md:max-h-[calc(100dvh-4.6rem)] md:min-h-[calc(100dvh-4.6rem)]"
 				>
-					<div class="m-4 flex flex-row pb-20 md:pb-0 xl:gap-4">
+					<div
+						class={isPesanPage
+							? 'm-4 flex flex-row pb-0 xl:gap-4'
+							: 'm-4 flex flex-row pb-20 md:pb-0 xl:gap-4'}
+					>
 						<div class="w-full max-w-7xl min-w-0 flex-1">
 							<ScrollToTop />
 							<FavoriteMenusFab />
