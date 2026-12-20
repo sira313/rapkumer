@@ -38,10 +38,11 @@
 			return;
 		const message = data.latestIncomingMessage;
 		if (!message || message.id <= lastNotifiedMessageId) return;
+		if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
 		lastNotifiedMessageId = message.id;
-		if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-			new Notification('Pesan baru', { body: message.isi });
-		}
+		const notificationBody =
+			message.isi.length > 120 ? `${message.isi.slice(0, 120).trimEnd()}…` : message.isi;
+		new Notification('Pesan baru', { body: notificationBody });
 	});
 
 	$effect(() => {
