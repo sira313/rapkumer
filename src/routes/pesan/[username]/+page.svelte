@@ -4,10 +4,12 @@
 	import { goto, invalidate, preloadData, onNavigate } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/icon.svelte';
+	import { showModal } from '$lib/components/global-modal.svelte';
 
 	let { data, form } = $props();
 	let selected = $derived<number | 'all' | null>(data.selectedUserId ?? null);
 	let messageList: HTMLDivElement;
+	let chatCard: HTMLElement;
 	let messageCount = $state(0);
 	let isInitialMessageLoad = $state(true);
 	let contextMenu = $state<{
@@ -17,12 +19,19 @@
 	} | null>(null);
 	let forwardMessage = $state<(typeof data.messages)[number] | null>(null);
 	let forwardRecipient = $state('');
+	let editingMessage = $state<(typeof data.messages)[number] | null>(null);
 	let replyToId = $state<number | null>(null);
 	let swipeStartX = $state<number | null>(null);
 	let swipeOffset = $state(0);
 	let swipingMessageId = $state<number | null>(null);
 
 	onMount(() => {
+		const focusComposer = () => {
+			window.setTimeout(() => {
+				document.querySelector<HTMLTextAreaElement>('textarea[name="isi"]')?.focus();
+			}, 0);
+		};
+		focusComposer();
 		let navigating = false;
 		onNavigate(() => {
 			navigating = true;
@@ -106,11 +115,28 @@
 	function bukaMenu(event: MouseEvent, message: (typeof data.messages)[number]) {
 		event.preventDefault();
 		event.stopPropagation();
+		if (contextMenu?.message.id === message.id) {
+			contextMenu = null;
+			return;
+		}
+		const card = messageList.getBoundingClientRect();
+		const target = event.currentTarget as HTMLElement;
+		const bubble = (target.querySelector('.chat-bubble') ?? target).getBoundingClientRect();
+		const menuWidth = 112;
+		// Five compact menu items plus the container padding. Keep this close to
+		// the bubble while reserving enough room inside the message list.
+		const menuHeight = 176;
+		const gap = 8;
+		const x = Math.max(card.left + 8, Math.min(bubble.left, card.right - menuWidth - 8));
+		const y = Math.max(card.top + 8, Math.min(bubble.bottom + gap, card.bottom - menuHeight - 8));
 		contextMenu = {
-			x: Math.min(event.clientX, window.innerWidth - 190),
-			y: Math.min(event.clientY, window.innerHeight - 150),
+			x,
+			y,
 			message
 		};
+	}
+	function bukaMenuMobile(event: MouseEvent, message: (typeof data.messages)[number]) {
+		if (window.matchMedia('(pointer: coarse)').matches) bukaMenu(event, message);
 	}
 	function balasPesan(message: (typeof data.messages)[number]) {
 		const textarea = document.querySelector<HTMLTextAreaElement>('textarea[name="isi"]');
@@ -151,11 +177,45 @@
 		forwardRecipient = '';
 		contextMenu = null;
 	}
+	function editPesan(message: (typeof data.messages)[number]) {
+		editingMessage = message;
+		contextMenu = null;
+	}
+	function hapusPesan(message: (typeof data.messages)[number]) {
+		contextMenu = null;
+		showModal({
+			title: 'Hapus pesan',
+			body: 'Pesan ini akan dihapus dan tidak dapat dikembalikan.',
+			onPositive: {
+				label: 'Hapus',
+				icon: 'del',
+				action: async ({ close }) => {
+					const body = new FormData();
+					body.set('messageId', String(message.id));
+					await fetch('?/hapus', { method: 'POST', body });
+					await invalidate('app:pesan');
+					close();
+				}
+			},
+			onNegative: { label: 'Batal', icon: 'close' }
+		});
+	}
 	function messageParts(message: (typeof data.messages)[number]) {
 		const quotedMessage = message.replyToId
 			? messages.find((item) => item.id === message.replyToId)
 			: null;
 		return { quote: quotedMessage?.isi ?? null, text: message.isi };
+	}
+	function formatTanggal(value: string | null) {
+		if (!value) return '';
+		return new Date(value).toLocaleString('id-ID', {
+			day: '2-digit',
+			month: '2-digit',
+			year: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit',
+			hour12: false
+		});
 	}
 	function jumpToQuote(replyId: number | null) {
 		const targetId = replyId;
@@ -245,6 +305,7 @@
 		</div>
 	</aside>
 	<main
+		bind:this={chatCard}
 		class="card bg-base-100 h-full min-h-0 overflow-hidden rounded-lg border border-none p-4 shadow-md flex-1"
 	>
 		<div class="flex min-h-0 flex-1 flex-col">
@@ -280,11 +341,13 @@
 					</div>{/if}
 				{#each roomMessages as message (message.id)}
 					{@const parts = messageParts(message)}
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<div
 						role="button"
 						tabindex="0"
 						data-message-id={message.id}
 						class={message.pengirimId === data.currentUserId ? 'chat chat-end' : 'chat chat-start'}
+						onclick={(event) => bukaMenuMobile(event, message)}
 						oncontextmenu={(event) => bukaMenu(event, message)}
 						ontouchstart={mulaiGeser}
 						ontouchmove={geserBubble}
@@ -300,7 +363,10 @@
 								<button
 									type="button"
 									class="w-full cursor-pointer overflow-hidden rounded-sm border-l-4 border-current/40 bg-black/10 dark:bg-black/30 p-2 text-left text-sm opacity-80"
-									onclick={() => jumpToQuote(message.replyToId)}
+									onclick={(event) => {
+										event.stopPropagation();
+										jumpToQuote(message.replyToId);
+									}}
 									><span
 										class="block overflow-hidden leading-5"
 										style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 2.5rem;"
@@ -309,11 +375,14 @@
 								>
 							{/if}
 							<div class="px-2 whitespace-pre-wrap break-words text-sm">{parts.text}</div>
+							{#if message.updatedAt}
+								<div class="px-2 text-xs italic opacity-60">edited</div>
+							{/if}
 							<div
 								class:text-right={message.pengirimId === data.currentUserId}
 								class="px-2 text-left text-[10px] leading-none opacity-60"
 							>
-								{new Date(message.createdAt).toLocaleString('id-ID')}
+								{formatTanggal(message.updatedAt ?? message.createdAt)}
 							</div>
 						</div>
 					</div>
@@ -380,7 +449,7 @@
 {#if contextMenu}
 	<!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events a11y_interactive_supports_focus a11y_click_events_have_key_events -->
 	<div
-		class="fixed z-50 min-w-44 rounded-box border border-base-300 bg-base-100 p-1 shadow-xl"
+		class="fixed z-50 flex w-max flex-col rounded-box border border-base-300 bg-base-100 p-1 shadow-xl"
 		style={`left:${contextMenu.x}px;top:${contextMenu.y}px`}
 		role="menu"
 		tabindex="-1"
@@ -389,17 +458,55 @@
 		oncontextmenu={(event) => event.stopPropagation()}
 	>
 		<button
-			class="btn btn-ghost btn-sm w-full justify-start"
+			class="btn btn-ghost btn-sm justify-start whitespace-nowrap text-left"
 			onclick={() => balasPesan(contextMenu!.message)}>Balas</button
 		>
 		<button
-			class="btn btn-ghost btn-sm w-full justify-start"
+			class="btn btn-ghost btn-sm justify-start whitespace-nowrap text-left"
 			onclick={() => salinPesan(contextMenu!.message)}>Copy</button
 		>
+		{#if Number(contextMenu.message.pengirimId) === Number(data.currentUserId)}
+			<button
+				class="btn btn-ghost btn-sm justify-start whitespace-nowrap text-left"
+				onclick={() => editPesan(contextMenu!.message)}>Edit</button
+			>
+		{/if}
 		<button
-			class="btn btn-ghost btn-sm w-full justify-start"
+			class="btn btn-ghost btn-sm justify-start whitespace-nowrap text-left"
 			onclick={() => teruskanPesan(contextMenu!.message)}>Forward</button
 		>
+		{#if Number(contextMenu.message.pengirimId) === Number(data.currentUserId)}
+			<button
+				class="btn btn-ghost btn-sm justify-start whitespace-nowrap text-left text-error"
+				onclick={() => hapusPesan(contextMenu!.message)}>Hapus</button
+			>
+		{/if}
+	</div>
+{/if}
+{#if editingMessage}
+	<div class="modal modal-open" role="dialog">
+		<div class="modal-box">
+			<h3 class="text-lg font-bold">Edit pesan</h3>
+			<form
+				method="POST"
+				action="?/edit"
+				use:enhance={() =>
+					async ({ update }) => {
+						await update({ reset: false, invalidateAll: false });
+						await invalidate('app:pesan');
+						editingMessage = null;
+					}}
+			>
+				<input type="hidden" name="messageId" value={editingMessage.id} />
+				<textarea name="isi" class="textarea mt-4 h-28 w-full" required
+					>{editingMessage.isi}</textarea
+				>
+				<div class="modal-action">
+					<button type="button" class="btn" onclick={() => (editingMessage = null)}>Batal</button>
+					<button class="btn btn-primary">Simpan</button>
+				</div>
+			</form>
+		</div>
 	</div>
 {/if}
 {#if forwardMessage}

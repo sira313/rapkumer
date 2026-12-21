@@ -64,6 +64,7 @@ async function verifyWaliKelasAccess(
 
 export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) => {
 	depends('app:presensi-guru-enabled');
+	depends('app:pesan');
 
 	const meta: PageMeta = {
 		title:
@@ -105,11 +106,19 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		: Promise.resolve([{ count: 0 }]);
 	const latestIncomingMessagePromise =
 		user && !isPesanRoute
-			? db.query.tablePesan.findFirst({
-					columns: { id: true, isi: true, createdAt: true },
-					where: and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)),
-					orderBy: (message, { desc }) => [desc(message.createdAt)]
-				})
+			? db
+					.select({
+						id: tablePesan.id,
+						isi: tablePesan.isi,
+						createdAt: tablePesan.createdAt,
+						username: tableAuthUser.username
+					})
+					.from(tablePesan)
+					.innerJoin(tableAuthUser, eq(tableAuthUser.id, tablePesan.pengirimId))
+					.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
+					.orderBy(sql`${tablePesan.createdAt} DESC`)
+					.limit(1)
+					.then((rows) => rows[0] ?? null)
 			: Promise.resolve(null);
 	const academicContext = sekolah?.id ? await resolveSekolahAcademicContext(sekolah.id) : null;
 

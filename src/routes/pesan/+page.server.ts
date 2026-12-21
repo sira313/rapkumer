@@ -1,3 +1,4 @@
+import { loadConversationUsers } from '$lib/server/conversation-users';
 import db from '$lib/server/db';
 import { tableAuthSession, tableAuthUser, tablePesan } from '$lib/server/db/schema';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
@@ -6,15 +7,7 @@ import { fail } from '@sveltejs/kit';
 export async function load({ locals, depends }) {
 	depends('app:pesan');
 	if (!locals.user) return { users: [], messages: [] };
-	const users = await db
-		.select({
-			id: tableAuthUser.id,
-			username: tableAuthUser.username,
-			namaLengkap: tableAuthUser.namaLengkap,
-			fotoProfil: tableAuthUser.fotoProfil
-		})
-		.from(tableAuthUser)
-		.orderBy(tableAuthUser.username);
+	const users = await loadConversationUsers(locals.user.id);
 	const messages = (
 		await db
 			.select()
@@ -28,7 +21,12 @@ export async function load({ locals, depends }) {
 	const activeSessions = await db
 		.select({ userId: tableAuthSession.userId })
 		.from(tableAuthSession)
-		.where(sql`${tableAuthSession.expiresAt} > ${new Date().toISOString()}`);
+		.where(
+			and(
+				sql`${tableAuthSession.expiresAt} > ${new Date().toISOString()}`,
+				sql`${tableAuthSession.updatedAt} > ${new Date(Date.now() - 45000).toISOString()}`
+			)
+		);
 	return {
 		users: users.map((u) => ({
 			...u,

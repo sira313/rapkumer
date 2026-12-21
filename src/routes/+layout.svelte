@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { dev } from '$app/environment';
 	import { invalidate, onNavigate } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import GlobalModal, { showModal } from '$lib/components/global-modal.svelte';
 	import Icon from '$lib/components/icon.svelte';
 	import Menu from '$lib/components/menu.svelte';
@@ -33,6 +34,24 @@
 	let loggingOut = $state(false);
 	let lastNotifiedMessageId = $state(0);
 
+	onMount(() => {
+		const sendPresence = () => {
+			if (data.user && document.visibilityState === 'visible')
+				void fetch('/api/presence', { method: 'POST', keepalive: true });
+		};
+		sendPresence();
+		const presence = window.setInterval(sendPresence, 20_000);
+		document.addEventListener('visibilitychange', sendPresence);
+		const refreshMessages = window.setInterval(() => {
+			void invalidate('app:pesan');
+		}, 3000);
+		return () => {
+			window.clearInterval(presence);
+			document.removeEventListener('visibilitychange', sendPresence);
+			window.clearInterval(refreshMessages);
+		};
+	});
+
 	$effect(() => {
 		if (!data.user || page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/'))
 			return;
@@ -42,7 +61,25 @@
 		lastNotifiedMessageId = message.id;
 		const notificationBody =
 			message.isi.length > 120 ? `${message.isi.slice(0, 120).trimEnd()}…` : message.isi;
-		new Notification('Pesan baru', { body: notificationBody });
+		const notification = new Notification('Pesan baru', { body: notificationBody });
+		notification.onclick = async () => {
+			window.focus();
+			await fetch('/api/pesan/mark-read', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ id: message.id })
+			});
+			const username = (message as { username?: string }).username;
+			if (username) {
+				window.location.href = `/pesan/${username
+					.toLowerCase()
+					.replace(/[^a-z0-9]+/g, '-')
+					.replace(/^-|-$/g, '')}`;
+			} else {
+				window.location.href = '/pesan';
+			}
+			notification.close();
+		};
 	});
 
 	// Close the mobile drawer when a menu item triggers client-side navigation.
