@@ -42,13 +42,9 @@
 		sendPresence();
 		const presence = window.setInterval(sendPresence, 20_000);
 		document.addEventListener('visibilitychange', sendPresence);
-		const refreshMessages = window.setInterval(() => {
-			void invalidate('app:pesan');
-		}, 3000);
 		return () => {
 			window.clearInterval(presence);
 			document.removeEventListener('visibilitychange', sendPresence);
-			window.clearInterval(refreshMessages);
 		};
 	});
 

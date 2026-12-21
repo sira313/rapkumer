@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { onMount } from 'svelte';
-	import { goto, invalidate, preloadData, onNavigate } from '$app/navigation';
+	import { goto, invalidate, preloadData } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/icon.svelte';
 	import { showModal } from '$lib/components/global-modal.svelte';
@@ -27,22 +27,12 @@
 
 	onMount(() => {
 		const focusComposer = () => {
+			if (window.matchMedia('(max-width: 1023px)').matches) return;
 			window.setTimeout(() => {
 				document.querySelector<HTMLTextAreaElement>('textarea[name="isi"]')?.focus();
 			}, 0);
 		};
 		focusComposer();
-		let navigating = false;
-		onNavigate(() => {
-			navigating = true;
-		});
-		const refreshChat = window.setInterval(() => {
-			if (navigating) return;
-			void invalidate('app:pesan');
-		}, 3000);
-		return () => {
-			window.clearInterval(refreshChat);
-		};
 	});
 	let messages = $derived(data.messages ?? []);
 	const replyMessage = $derived(
@@ -217,6 +207,12 @@
 			hour12: false
 		});
 	}
+	function fokusInputPesan() {
+		if (window.matchMedia('(max-width: 1023px)').matches) return;
+		window.setTimeout(() => {
+			document.querySelector<HTMLTextAreaElement>('textarea[name="isi"]')?.focus();
+		}, 0);
+	}
 	function jumpToQuote(replyId: number | null) {
 		const targetId = replyId;
 		if (!targetId) return;
@@ -375,14 +371,18 @@
 								>
 							{/if}
 							<div class="px-2 whitespace-pre-wrap break-words text-sm">{parts.text}</div>
-							{#if message.updatedAt}
-								<div class="px-2 text-xs italic opacity-60">edited</div>
-							{/if}
 							<div
-								class:text-right={message.pengirimId === data.currentUserId}
-								class="px-2 text-left text-[10px] leading-none opacity-60"
+								class={`flex items-center gap-2 px-2 text-[10px] leading-none opacity-60 ${
+									message.pengirimId === data.currentUserId ? 'justify-end' : 'justify-start'
+								}`}
 							>
+								{#if message.updatedAt && message.pengirimId === data.currentUserId}
+									<span class="italic">edited</span>
+								{/if}
 								{formatTanggal(message.updatedAt ?? message.createdAt)}
+								{#if message.updatedAt && message.pengirimId !== data.currentUserId}
+									<span class="italic">edited</span>
+								{/if}
 							</div>
 						</div>
 					</div>
@@ -398,6 +398,7 @@
 						replyToId = null;
 						await tick();
 						if (messageList) messageList.scrollTop = 0;
+						fokusInputPesan();
 					}}
 				class="mt-4 flex w-full flex-col items-end gap-2 sm:flex-row sm:items-center"
 			>

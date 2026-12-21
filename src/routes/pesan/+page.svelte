@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { goto, invalidate, preloadData, onNavigate } from '$app/navigation';
+	import { goto, preloadData } from '$app/navigation';
 	import Icon from '$lib/components/icon.svelte';
 	import { onMount } from 'svelte';
 
@@ -9,18 +9,6 @@
 	let messageList: HTMLDivElement;
 	let messages = $derived(data.messages ?? []);
 	let users = $derived(data.users ?? []);
-	onMount(() => {
-		let navigating = false;
-		onNavigate(() => {
-			navigating = true;
-		});
-		const refreshChat = window.setInterval(() => {
-			if (!navigating) void invalidate('app:pesan');
-		}, 3000);
-		return () => {
-			window.clearInterval(refreshChat);
-		};
-	});
 	const nameOf = (id: number) =>
 		users.find((u) => u.id === id)?.namaLengkap ||
 		users.find((u) => u.id === id)?.username ||
