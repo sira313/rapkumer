@@ -33,8 +33,11 @@
 	}: NavbarProps = $props();
 
 	let tasksModalRef: { open: () => void } | null = null;
+	let kelasDropdown: HTMLDivElement | null = null;
+	let kelasDropdownOpen = $state(false);
 	const daftarKelas = $derived(page.data.daftarKelas ?? []);
 	const kelasAktif = $derived(page.data.kelasAktif ?? null);
+	const kelasAktifWaliKelasFotoUrl = $derived(page.data.kelasAktifWaliKelasFotoUrl ?? null);
 	const user = $derived(page.data.user ?? null);
 	const kelasAktifLabel = $derived.by(() => {
 		if (!kelasAktif) return 'Pilih Kelas';
@@ -53,6 +56,19 @@
 		const u = user as { kelasId?: number | null; ownKelasIds?: number[] | null };
 		const ownIds = u.ownKelasIds?.length ? u.ownKelasIds : u.kelasId != null ? [u.kelasId] : [];
 		return ownIds.length > 0 && !ownIds.includes(kelasAktif.id);
+	});
+
+	const accountPhotoUrl = $derived(
+		(user as UserLike & { fotoUrl?: string | null })?.fotoUrl ?? null
+	);
+	const accountRoleLabel = $derived.by(() => {
+		if (!user) return '';
+		if (user.type === 'admin') return 'Admin';
+		if (user.type === 'kepala_sekolah') return 'Kepala Sekolah';
+		if (user.type === 'user' || (user.type === 'wali_kelas' && isNonOwnClass)) return 'Guru Mapel';
+		if (user.type === 'wali_asuh') return 'Wali Asuh';
+		if (user.type === 'wali_asrama') return 'Wali Asrama';
+		return '';
 	});
 
 	// Whether current user can stop the server (client-side guard)
@@ -105,6 +121,13 @@
 		});
 	}
 
+	function tutupDropdownSaatKlikDiLuar(event: PointerEvent) {
+		const dropdown = kelasDropdown;
+		if (dropdown && !dropdown.contains(event.target as Node)) {
+			kelasDropdownOpen = false;
+		}
+	}
+
 	/**
 	 * Return an excerpt of `text` limited to `limit` characters.
 	 * If text is shorter than or equal to limit, return it unchanged.
@@ -127,8 +150,9 @@
 	onMount(async () => {
 		loadingFav = true;
 		const ssrFavorites = page.data.favorites;
-		if (Array.isArray(ssrFavorites) && ssrFavorites.length > 0) {
+		if (Array.isArray(ssrFavorites)) {
 			favoritesStore.items = ssrFavorites;
+			favoritesStore.initialized = true;
 			loadingFav = false;
 			return;
 		}
@@ -137,6 +161,7 @@
 			if (res.ok) {
 				const data = await res.json();
 				favoritesStore.items = data.favorites;
+				favoritesStore.initialized = true;
 			}
 		} catch {
 			// ignore
@@ -200,6 +225,24 @@
 	}
 </script>
 
+{#snippet accountAvatar()}
+	{#if accountPhotoUrl}
+		<div class="avatar shrink-0">
+			<div class="h-9 w-9 rounded-full">
+				<img src={accountPhotoUrl} alt="Foto profil" class="h-full w-full object-cover" />
+			</div>
+		</div>
+	{:else}
+		<span
+			class="bg-base-300 dark:bg-base-200 flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+		>
+			<Icon name="user" class="text-xl" />
+		</span>
+	{/if}
+{/snippet}
+
+<svelte:window onpointerdowncapture={tutupDropdownSaatKlikDiLuar} />
+
 <div class="navbar bg-base-100 border-base-200 sticky top-0 z-50">
 	<div class="hidden flex-none lg:hidden">
 		<label for="my-drawer-2" class="btn btn-square btn-ghost drawer-button">
@@ -257,86 +300,97 @@
 
 			<!-- Dropdown ganti kelas -->
 			<li class="ml-2">
-				<div class="dropdown dropdown-end">
-					<div
-						tabindex="0"
-						role="button"
+				<div bind:this={kelasDropdown} class="dropdown dropdown-end">
+					<button
+						type="button"
 						title="Ganti kelas"
-						class="btn btn-soft rounded-full shadow-none"
+						aria-expanded={kelasDropdownOpen}
+						aria-haspopup="true"
+						onclick={() => (kelasDropdownOpen = !kelasDropdownOpen)}
+						class="btn btn-circle btn-soft rounded-full p-0 shadow-none sm:h-auto sm:min-h-0 sm:w-auto {accountPhotoUrl
+							? 'sm:p-2'
+							: 'sm:px-4 sm:py-2'}"
 					>
-						<span class="hidden sm:block">{excerpt(kelasAktifLabel, 16)}</span>
-						<Icon name="users" class="sm:hidden" />
-						<Icon name="select" class="hidden sm:block" />
-					</div>
-					<ul
-						class="border-base-300 menu dropdown-content bg-base-100 ring-opacity-5 z-1 mt-5 mr-1 w-72 origin-top-right rounded-xl border p-4 shadow-xl focus:outline-none"
-					>
-						<!-- alert akun admin -->
-						{#if user?.type === 'admin'}
-							<div role="alert" class="alert alert-info mb-4">
-								<Icon name="info" />
-								<span>Masuk sebagai <strong>Admin</strong></span>
-							</div>
-						{:else if user?.type === 'kepala_sekolah'}
-							<div role="alert" class="alert alert-info mb-4">
-								<Icon name="info" />
-								<span>
-									<strong>{displayUserName}</strong> - Kepala Sekolah
-								</span>
-							</div>
-						{:else if user?.type === 'user'}
-							<div role="alert" class="alert alert-info mb-4">
-								<Icon name="info" />
-								<span>
-									<strong>{displayUserName}</strong> - Guru Mapel
-								</span>
-							</div>
-						{:else if user?.type === 'wali_kelas' && isNonOwnClass}
-							<div role="alert" class="alert alert-info mb-4">
-								<Icon name="info" />
-								<span>
-									<strong>{displayUserName}</strong> - Guru Mapel
-								</span>
-							</div>
-						{:else if user?.type === 'wali_asuh'}
-							<div role="alert" class="alert alert-info mb-4">
-								<Icon name="info" />
-								<span>
-									<strong>{displayUserName}</strong> - Wali Asuh
-								</span>
-							</div>
-						{:else if user?.type === 'wali_asrama'}
-							<div role="alert" class="alert alert-info mb-4">
-								<Icon name="info" />
-								<span>
-									<strong>{displayUserName}</strong> - Wali Asrama
-								</span>
-							</div>
-						{/if}
-
-						<div class="flex items-center gap-4">
-							<div
-								class="bg-base-300 dark:bg-base-200 flex h-14 w-14 items-center justify-center rounded-full"
-							>
-								{#if (user as unknown as { fotoUrl?: string | null })?.fotoUrl}<img
-										src={(user as unknown as { fotoUrl: string }).fotoUrl}
+						{#if accountPhotoUrl}
+							<span class="avatar hidden h-6 w-6 shrink-0 rounded-full sm:inline-flex">
+								<span class="h-6 w-6 overflow-hidden rounded-full">
+									<img
+										src={accountPhotoUrl}
 										alt="Foto profil"
 										class="h-full w-full rounded-full object-cover"
-									/>{:else}<Icon name="user" class="text-4xl" />{/if}
-							</div>
-							<div class="flex flex-col gap-1">
-								<!-- Nama wali kelas -->
-								<p class="text-base-content text-sm font-semibold">
-									{kelasAktif?.waliKelas?.nama ?? 'Belum ada wali kelas'}
-								</p>
-								<!-- Nama kelas -->
-								<p class="text-base-content/70 text-xs">{kelasAktifLabel}</p>
-							</div>
+									/>
+								</span>
+							</span>
+						{:else}
+							<Icon name="user" class="hidden sm:block" />
+						{/if}
+						<span class="hidden sm:block">{excerpt(kelasAktifLabel, 16)}</span>
+						{#if accountPhotoUrl}
+							<span class="avatar inline-flex h-10 w-10 shrink-0 rounded-full sm:hidden">
+								<span class="h-10 w-10 overflow-hidden rounded-full">
+									<img
+										src={accountPhotoUrl}
+										alt="Foto profil"
+										class="h-full w-full rounded-full object-cover"
+									/>
+								</span>
+							</span>
+						{:else}
+							<Icon name="user" class="sm:hidden" />
+						{/if}
+						<Icon name="select" class="hidden sm:block" />
+					</button>
+					<ul
+						class:hidden={!kelasDropdownOpen}
+						class="border-base-300 menu dropdown-content bg-base-100 ring-opacity-5 z-1 mt-5 mr-1 flex w-80 max-w-[calc(100vw-1rem)] origin-top-right flex-col gap-0 overflow-hidden rounded-xl border p-3 shadow-xl focus:outline-none"
+					>
+						<div class="w-full min-w-0 p-3">
+							{#if accountRoleLabel}
+								<div class="flex min-w-0 items-center gap-3">
+									{@render accountAvatar()}
+									<div class="min-w-0 flex-1">
+										<p class="truncate text-sm font-semibold">{displayUserName}</p>
+										<p class="truncate text-xs font-medium">
+											{accountRoleLabel} - {kelasAktifLabel}
+										</p>
+										<p class="text-base-content/70 truncate text-xs">
+											Wali kelas: {kelasAktif?.waliKelas?.nama ?? 'Belum ada wali kelas'}
+										</p>
+									</div>
+								</div>
+							{/if}
+							{#if !accountRoleLabel}
+								<div class="flex min-w-0 items-center gap-3">
+									<div
+										class="bg-base-300 dark:bg-base-200 flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
+									>
+										{#if kelasAktifWaliKelasFotoUrl}
+											<img
+												src={kelasAktifWaliKelasFotoUrl}
+												alt="Foto wali kelas"
+												class="h-full w-full rounded-full object-cover"
+											/>
+										{:else}<Icon name="user" class="text-3xl" />{/if}
+									</div>
+									<div class="min-w-0 flex-1">
+										{#if user?.type === 'wali_kelas' && !isNonOwnClass}
+											<p class="truncate text-sm font-semibold">{displayUserName}</p>
+											<p class="truncate text-xs font-medium">Wali Kelas - {kelasAktifLabel}</p>
+										{:else}
+											<p class="text-base-content/60 text-xs">Kelas aktif</p>
+											<p class="truncate text-sm font-semibold">{kelasAktifLabel}</p>
+											<p class="truncate text-base-content/70 text-xs">
+												Wali kelas: {kelasAktif?.waliKelas?.nama ?? 'Belum ada wali kelas'}
+											</p>
+										{/if}
+									</div>
+								</div>
+							{/if}
 						</div>
 
 						{#if daftarKelas.length}
 							<details
-								class="bg-base-300 dark:bg-base-200 collapse-plus collapse mt-6 rounded-b-none"
+								class="bg-base-300 dark:bg-base-200 collapse-plus collapse mt-3 w-full rounded-b-none"
 							>
 								<!-- opsi pindah kelas -->
 								<summary class="collapse-title font-semibold">Pindah Kelas</summary>

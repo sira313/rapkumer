@@ -3,7 +3,8 @@ import { tableAuthSession, tableAuthUser, tablePesan } from '$lib/server/db/sche
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
 
-export async function load({ locals }) {
+export async function load({ locals, depends }) {
+	depends('app:pesan');
 	if (!locals.user) return { users: [], messages: [] };
 	const users = await db
 		.select({

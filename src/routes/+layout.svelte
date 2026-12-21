@@ -45,12 +45,6 @@
 		new Notification('Pesan baru', { body: notificationBody });
 	});
 
-	$effect(() => {
-		if (!data.user) return;
-		const refresh = window.setInterval(() => void invalidate('app:pesan'), 3000);
-		return () => window.clearInterval(refresh);
-	});
-
 	// Close the mobile drawer when a menu item triggers client-side navigation.
 	// The toggle checkbox lives in the layout (survives soft navigation), so
 	// without this the drawer + overlay stay open on the target page and block
@@ -58,6 +52,10 @@
 	onNavigate(() => {
 		const drawerToggle = document.getElementById('my-drawer-2') as HTMLInputElement | null;
 		if (drawerToggle) drawerToggle.checked = false;
+
+		// The navbar survives soft navigation. Blur the focused dropdown trigger
+		// so a class/settings menu cannot remain open over the next page.
+		(document.activeElement as HTMLElement | null)?.blur();
 	});
 
 	const isLoginPage = $derived(page.url.pathname === '/login');

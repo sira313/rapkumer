@@ -181,7 +181,8 @@ export const dockMetaByPath: Record<string, { label: string; icon: IconName }> =
 	'/presensi-guru': { label: 'Presensi', icon: 'check-square' },
 	'/sppd': { label: 'SPPD', icon: 'briefcase' },
 	'/dinas-luar': { label: 'Dinas', icon: 'briefcase' },
-	'/cetak': { label: 'Cetak', icon: 'print' }
+	'/cetak': { label: 'Cetak', icon: 'print' },
+	'/pesan': { label: 'Pesan', icon: 'message-square' }
 };
 
 export type DockMenuItem = {

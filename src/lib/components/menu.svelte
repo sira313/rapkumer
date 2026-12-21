@@ -1,8 +1,6 @@
 <script lang="ts">
 	/* eslint-disable svelte/no-navigation-without-resolve */
 	import { page } from '$app/state';
-	import { invalidate } from '$app/navigation';
-	import { onMount } from 'svelte';
 	import { StorageState } from '$lib/state.svelte';
 	import { searchQueryMarker } from '$lib/utils';
 	import Icon from './icon.svelte';
@@ -10,13 +8,6 @@
 	import { isPathHiddenForUser } from './menu-access';
 
 	const defaultExpanded = new StorageState<boolean>('menu-expanded');
-
-	onMount(() => {
-		const refreshUnreadChats = window.setInterval(() => {
-			void invalidate('app:pesan');
-		}, 3000);
-		return () => window.clearInterval(refreshUnreadChats);
-	});
 
 	let {
 		search = $bindable(''),

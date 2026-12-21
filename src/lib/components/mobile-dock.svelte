@@ -26,6 +26,7 @@
 	let search = $state('');
 
 	const user = $derived(page.data.user ?? null);
+	const unreadChatCount = $derived(page.data.unreadChatCount ?? 0);
 
 	const access = $derived({
 		user,
@@ -33,9 +34,13 @@
 		presensiGuruEnabled: page.data.presensiGuruEnabled ?? true
 	});
 
-	// Favorites are fetched once per page load by <Navbar> into the shared store.
+	// Keep SSR and client state identical during hydration. This prevents the
+	// default dock from flashing before Navbar initializes the shared store.
 	const favoriteSlots = $derived.by<DockMenuItem[]>(() =>
-		favoritesStore.items
+		(favoritesStore.initialized
+			? favoritesStore.items
+			: ((page.data.favorites ?? []) as Array<{ path: string; title: string }>)
+		)
 			.filter((fav) => !isPathHiddenForUser(fav.path, access))
 			.map((fav) => createDockItem(fav.path, fav.title))
 			.filter((item) => item.path !== '/')
@@ -95,7 +100,7 @@
 </script>
 
 {#if user}
-	<nav class="dock z-40 lg:hidden">
+	<nav class="dock fixed right-0 bottom-0 left-0 z-40 lg:hidden">
 		<a
 			href={resolve('/')}
 			class:dock-active={isActive('/')}
@@ -110,10 +115,15 @@
 			<a
 				href={resolve(slot.path as '/')}
 				class:dock-active={isActive(slot.path)}
+				class:relative={slot.path === '/pesan' && unreadChatCount > 0}
 				aria-current={isActive(slot.path) ? 'page' : undefined}
 				title={slot.title}
 			>
 				<Icon name={slot.icon} class="size-6" />
+				{#if slot.path === '/pesan' && unreadChatCount > 0}
+					<span class="badge badge-primary badge-xs absolute -top-1 right-1">{unreadChatCount}</span
+					>
+				{/if}
 				<span class="dock-label">{slot.label}</span>
 			</a>
 		{/each}

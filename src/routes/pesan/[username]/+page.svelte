@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { onMount } from 'svelte';
-	import { invalidate, invalidateAll } from '$app/navigation';
+	import { goto, invalidate, preloadData, onNavigate } from '$app/navigation';
 	import { enhance } from '$app/forms';
 	import Icon from '$lib/components/icon.svelte';
 
@@ -23,10 +23,17 @@
 	let swipingMessageId = $state<number | null>(null);
 
 	onMount(() => {
+		let navigating = false;
+		onNavigate(() => {
+			navigating = true;
+		});
 		const refreshChat = window.setInterval(() => {
-			void invalidateAll();
+			if (navigating) return;
+			void invalidate('app:pesan');
 		}, 3000);
-		return () => window.clearInterval(refreshChat);
+		return () => {
+			window.clearInterval(refreshChat);
+		};
 	});
 	let messages = $derived(data.messages ?? []);
 	const replyMessage = $derived(
@@ -45,12 +52,14 @@
 		selected === 'all' ? 'Semua pengguna' : selected ? nameOf(selected) : null
 	);
 	const roomMessages = $derived(
-		messages.filter(
-			(message) =>
-				selected === 'all' ||
-				(message.pengirimId === data.currentUserId && message.penerimaId === selected) ||
-				(message.penerimaId === data.currentUserId && message.pengirimId === selected)
-		)
+		messages
+			.filter(
+				(message) =>
+					selected === 'all' ||
+					(message.pengirimId === data.currentUserId && message.penerimaId === selected) ||
+					(message.penerimaId === data.currentUserId && message.pengirimId === selected)
+			)
+			.reverse()
 	);
 	$effect(() => {
 		selected;
@@ -59,11 +68,30 @@
 		if (!isInitialMessageLoad && !hasNewMessage) return;
 		isInitialMessageLoad = false;
 		void tick().then(() => {
-			if (messageList) messageList.scrollTop = messageList.scrollHeight;
+			if (messageList) messageList.scrollTop = 0;
 		});
 	});
 	function aktifkanNotifikasi() {
 		if (typeof Notification !== 'undefined') Notification.requestPermission();
+	}
+	function tutupDropdownNavbar() {
+		(document.activeElement as HTMLElement | null)?.blur();
+	}
+	function slugUsername(username: string) {
+		return username
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-|-$/g, '');
+	}
+	function bukaPercakapan(event: MouseEvent, username: string) {
+		event.preventDefault();
+		event.stopPropagation();
+		tutupDropdownNavbar();
+		const target = `/pesan/${slugUsername(username)}`;
+		void goto(target, { noScroll: true, keepFocus: false });
+	}
+	function siapkanPercakapan(username: string) {
+		void preloadData(`/pesan/${slugUsername(username)}`);
 	}
 	function kirimDenganEnter(event: KeyboardEvent) {
 		if (
@@ -177,6 +205,8 @@
 						<a
 							class="btn btn-ghost h-auto min-h-12 w-full justify-start px-2 py-2 text-left"
 							class:btn-active={selected === user.id}
+							onclick={(event) => bukaPercakapan(event, user.username)}
+							onpointerdown={() => siapkanPercakapan(user.username)}
 							href={`/pesan/${user.username
 								.toLowerCase()
 								.replace(/[^a-z0-9]+/g, '-')
@@ -236,7 +266,10 @@
 					<h2 class="text-lg font-semibold">{selectedName}</h2>
 				{:else}<h2 class="text-lg font-semibold">Pilih percakapan</h2>{/if}
 			</div>
-			<div bind:this={messageList} class="flex-1 space-y-3 overflow-y-auto rounded-box p-4">
+			<div
+				bind:this={messageList}
+				class="flex flex-1 flex-col-reverse space-y-3 overflow-y-auto rounded-box p-4"
+			>
 				{#if !selected}<div class="flex h-full items-center justify-center text-center opacity-60">
 						Pilih percakapan untuk mulai berkirim pesan.
 					</div>
@@ -295,7 +328,7 @@
 						await invalidate('app:pesan');
 						replyToId = null;
 						await tick();
-						if (messageList) messageList.scrollTop = messageList.scrollHeight;
+						if (messageList) messageList.scrollTop = 0;
 					}}
 				class="mt-4 flex w-full flex-col items-end gap-2 sm:flex-row sm:items-center"
 			>
@@ -395,7 +428,7 @@
 						await invalidate('app:pesan');
 						forwardMessage = null;
 						await tick();
-						if (messageList) messageList.scrollTop = messageList.scrollHeight;
+						if (messageList) messageList.scrollTop = 0;
 					}}
 			>
 				<input type="hidden" name="penerimaId" value={forwardRecipient} />

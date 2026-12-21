@@ -22,6 +22,20 @@ export async function load({ locals, params, depends }) {
 				.replace(/[^a-z0-9]+/g, '-')
 				.replace(/^-|-$/g, '') === params.username
 	);
+	const [messagesDesc, activeSessions] = await Promise.all([
+		db
+			.select()
+			.from(tablePesan)
+			.where(
+				or(eq(tablePesan.pengirimId, locals.user.id), eq(tablePesan.penerimaId, locals.user.id))
+			)
+			.orderBy(desc(tablePesan.createdAt))
+			.limit(100),
+		db
+			.select({ userId: tableAuthSession.userId })
+			.from(tableAuthSession)
+			.where(sql`${tableAuthSession.expiresAt} > ${new Date().toISOString()}`)
+	]);
 	if (selectedUser) {
 		await db
 			.update(tablePesan)
@@ -34,20 +48,7 @@ export async function load({ locals, params, depends }) {
 				)
 			);
 	}
-	const messages = (
-		await db
-			.select()
-			.from(tablePesan)
-			.where(
-				or(eq(tablePesan.pengirimId, locals.user.id), eq(tablePesan.penerimaId, locals.user.id))
-			)
-			.orderBy(desc(tablePesan.createdAt))
-			.limit(100)
-	).reverse();
-	const activeSessions = await db
-		.select({ userId: tableAuthSession.userId })
-		.from(tableAuthSession)
-		.where(sql`${tableAuthSession.expiresAt} > ${new Date().toISOString()}`);
+	const messages = messagesDesc.reverse();
 	return {
 		users: users.map((u) => ({
 			...u,

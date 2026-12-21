@@ -1,12 +1,26 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { goto, invalidate, preloadData, onNavigate } from '$app/navigation';
 	import Icon from '$lib/components/icon.svelte';
+	import { onMount } from 'svelte';
 
 	let { data, form } = $props();
 	let selected = $state<number | 'all' | null>(null);
 	let messageList: HTMLDivElement;
 	let messages = $derived(data.messages ?? []);
 	let users = $derived(data.users ?? []);
+	onMount(() => {
+		let navigating = false;
+		onNavigate(() => {
+			navigating = true;
+		});
+		const refreshChat = window.setInterval(() => {
+			if (!navigating) void invalidate('app:pesan');
+		}, 3000);
+		return () => {
+			window.clearInterval(refreshChat);
+		};
+	});
 	const nameOf = (id: number) =>
 		users.find((u) => u.id === id)?.namaLengkap ||
 		users.find((u) => u.id === id)?.username ||
@@ -42,6 +56,25 @@
 	});
 	function aktifkanNotifikasi() {
 		if (typeof Notification !== 'undefined') Notification.requestPermission();
+	}
+	function tutupDropdownNavbar() {
+		(document.activeElement as HTMLElement | null)?.blur();
+	}
+	function slugUsername(username: string) {
+		return username
+			.toLowerCase()
+			.replace(/[^a-z0-9]+/g, '-')
+			.replace(/^-|-$/g, '');
+	}
+	function bukaPercakapan(event: MouseEvent, username: string) {
+		event.preventDefault();
+		event.stopPropagation();
+		tutupDropdownNavbar();
+		const target = `/pesan/${slugUsername(username)}`;
+		void goto(target, { noScroll: true, keepFocus: false });
+	}
+	function siapkanPercakapan(username: string) {
+		void preloadData(`/pesan/${slugUsername(username)}`);
 	}
 	function kirimDenganEnter(event: KeyboardEvent) {
 		if (
@@ -80,6 +113,8 @@
 					{#if user.id !== data.currentUserId}
 						<a
 							class="btn btn-ghost h-auto min-h-12 w-full justify-start px-2 py-2 text-left"
+							onclick={(event) => bukaPercakapan(event, user.username)}
+							onpointerdown={() => siapkanPercakapan(user.username)}
 							href={`/pesan/${user.username
 								.toLowerCase()
 								.replace(/[^a-z0-9]+/g, '-')

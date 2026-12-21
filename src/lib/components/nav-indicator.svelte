@@ -1,19 +1,15 @@
 <script lang="ts">
 	import { navigating } from '$app/state';
 
-	let delayed_navigating = $state(false);
-	let t: ReturnType<typeof setTimeout>;
+	let showIndicator = $state(false);
 
 	$effect(() => {
 		const nav = navigating; // read to track
-		clearTimeout(t);
-		t = setTimeout(() => {
-			delayed_navigating = !nav?.to;
-		}, 450);
+		showIndicator = !!nav?.to;
 	});
 </script>
 
-{#if !!navigating?.to && !!delayed_navigating}
+{#if showIndicator}
 	<div
 		class="bg-primary/10 before:bg-primary/70 before:content-empty fixed top-0 left-0 z-110 m-0 flex
 			h-1 w-full before:m-0 before:h-1 before:w-full"

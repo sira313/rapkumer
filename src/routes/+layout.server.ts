@@ -8,7 +8,8 @@ import {
 	tableAuthUserMataPelajaran,
 	tablePresensiSettings,
 	tablePesan,
-	tableAuthUser
+	tableAuthUser,
+	tableUserFavorites
 } from '$lib/server/db/schema';
 import { cookieNames, findTitleByPath } from '$lib/utils.js';
 import { redirect } from '@sveltejs/kit';
@@ -63,7 +64,6 @@ async function verifyWaliKelasAccess(
 
 export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) => {
 	depends('app:presensi-guru-enabled');
-	depends('app:pesan');
 
 	const meta: PageMeta = {
 		title:
@@ -90,19 +90,27 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 
 	const sekolah = locals.sekolah;
 	const user = locals.user ?? null;
+	const favorites = user
+		? await db.query.tableUserFavorites.findMany({
+				where: eq(tableUserFavorites.userId, user.id),
+				orderBy: (favorite, { asc }) => [asc(favorite.createdAt)]
+			})
+		: [];
+	const isPesanRoute = url.pathname === '/pesan' || url.pathname.startsWith('/pesan/');
 	const unreadChatCountPromise = user
 		? db
 				.select({ count: sql<number>`count(distinct ${tablePesan.pengirimId})` })
 				.from(tablePesan)
 				.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
 		: Promise.resolve([{ count: 0 }]);
-	const latestIncomingMessagePromise = user
-		? db.query.tablePesan.findFirst({
-				columns: { id: true, isi: true, createdAt: true },
-				where: and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)),
-				orderBy: (message, { desc }) => [desc(message.createdAt)]
-			})
-		: Promise.resolve(null);
+	const latestIncomingMessagePromise =
+		user && !isPesanRoute
+			? db.query.tablePesan.findFirst({
+					columns: { id: true, isi: true, createdAt: true },
+					where: and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)),
+					orderBy: (message, { desc }) => [desc(message.createdAt)]
+				})
+			: Promise.resolve(null);
 	const academicContext = sekolah?.id ? await resolveSekolahAcademicContext(sekolah.id) : null;
 
 	// Presensi guru feature toggle (per active sekolah + tahun ajaran). Defaults to
@@ -433,6 +441,7 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 	// Start pegawai + hasMataPelajaran queries as promises (run in parallel via await below).
 	let userForClient = user;
 	let hasMataPelajaran = false;
+	let waliKelasFotoUrl: string | null = null;
 	const pegawaiPromise = user?.pegawaiId
 		? db.query.tablePegawai.findFirst({
 				columns: { id: true, nama: true },
@@ -457,6 +466,18 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		hasMapelPromise
 	]);
 	if (presensiSetting) presensiGuruEnabled = presensiSetting.presensiGuruEnabled ?? true;
+
+	// The avatar in the class selector represents the wali kelas, not the
+	// account currently logged in (which may be an admin or a subject teacher).
+	if (kelasAktif?.waliKelas?.id) {
+		const waliKelasAccount = await db.query.tableAuthUser.findFirst({
+			columns: { fotoProfil: true },
+			where: eq(tableAuthUser.pegawaiId, kelasAktif.waliKelas.id)
+		});
+		if (waliKelasAccount?.fotoProfil) {
+			waliKelasFotoUrl = `/api/foto-profil/${waliKelasAccount.fotoProfil.split('/').at(-1)}`;
+		}
+	}
 
 	if (user) {
 		const profilePhoto = await db.query.tableAuthUser.findFirst({
@@ -509,12 +530,14 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		meta,
 		daftarKelas,
 		kelasAktif,
+		kelasAktifWaliKelasFotoUrl: waliKelasFotoUrl,
 		user: userForClient,
+		favorites,
 		hasMataPelajaran,
 		presensiGuruEnabled,
 		activeSemesterTipe: academicContext?.activeSemesterTipe ?? null,
 		academicContext,
 		unreadChatCount: Number((await unreadChatCountPromise)[0]?.count ?? 0),
-		latestIncomingMessage: await latestIncomingMessagePromise
+		latestIncomingMessage: isPesanRoute ? null : await latestIncomingMessagePromise
 	};
 };

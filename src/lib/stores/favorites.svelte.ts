@@ -9,5 +9,6 @@ export type Favorite = {
 
 class FavoritesStore {
 	items = $state<Favorite[]>([]);
+	initialized = $state(false);
 }
 export const favoritesStore = new FavoritesStore();
