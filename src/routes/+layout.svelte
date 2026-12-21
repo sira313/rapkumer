@@ -41,10 +41,27 @@
 		};
 		sendPresence();
 		const presence = window.setInterval(sendPresence, 20_000);
+		let refreshingNotifications = false;
+		const refreshNotifications = async () => {
+			if (!data.user || document.visibilityState !== 'visible' || refreshingNotifications) return;
+			refreshingNotifications = true;
+			try {
+				await invalidate('app:pesan-notifications');
+				if (page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/')) {
+					await invalidate('app:pesan');
+				}
+			} finally {
+				refreshingNotifications = false;
+			}
+		};
+		const notifications = window.setInterval(refreshNotifications, 5_000);
 		document.addEventListener('visibilitychange', sendPresence);
+		document.addEventListener('visibilitychange', refreshNotifications);
 		return () => {
 			window.clearInterval(presence);
+			window.clearInterval(notifications);
 			document.removeEventListener('visibilitychange', sendPresence);
+			document.removeEventListener('visibilitychange', refreshNotifications);
 		};
 	});
 

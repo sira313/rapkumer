@@ -21,6 +21,9 @@
 	let forwardRecipient = $state('');
 	let editingMessage = $state<(typeof data.messages)[number] | null>(null);
 	let replyToId = $state<number | null>(null);
+	let mediaPreview = $state<File | null>(null);
+	let sendingMessage = $state<{ text: string; mediaName: string | null } | null>(null);
+	let openedImage = $state<{ url: string; name: string } | null>(null);
 	let swipeStartX = $state<number | null>(null);
 	let swipeOffset = $state(0);
 	let swipingMessageId = $state<number | null>(null);
@@ -61,7 +64,7 @@
 			.reverse()
 	);
 	$effect(() => {
-		selected;
+		void selected;
 		const hasNewMessage = roomMessages.length > messageCount;
 		messageCount = roomMessages.length;
 		if (!isInitialMessageLoad && !hasNewMessage) return;
@@ -196,6 +199,9 @@
 			: null;
 		return { quote: quotedMessage?.isi ?? null, text: message.isi };
 	}
+	function mediaUrl(message: (typeof data.messages)[number]) {
+		return message.mediaPath ? `/api/pesan/media/${message.mediaPath}` : '';
+	}
 	function formatTanggal(value: string | null) {
 		if (!value) return '';
 		return new Date(value).toLocaleString('id-ID', {
@@ -297,6 +303,19 @@
 						</a>
 					{/if}
 				{/each}
+				{#if sendingMessage}
+					<div class="chat chat-end">
+						<div class="chat-bubble flex flex-col gap-2 p-2 opacity-75">
+							{#if sendingMessage.mediaName}<div class="rounded-sm bg-black/10 px-2 py-1 text-sm">
+									{sendingMessage.mediaName}
+								</div>{/if}
+							{#if sendingMessage.text}<div class="px-2 whitespace-pre-wrap break-words text-sm">
+									{sendingMessage.text}
+								</div>{/if}
+							<div class="px-2 text-[10px] italic opacity-70">Mengirim...</div>
+						</div>
+					</div>
+				{/if}
 			</div>
 		</div>
 	</aside>
@@ -355,6 +374,41 @@
 								? `translateX(${swipeOffset}px)`
 								: undefined}
 						>
+							{#if message.mediaPath}
+								{#if message.mediaMime?.startsWith('image/')}
+									<button
+										type="button"
+										class="block max-w-sm cursor-pointer overflow-hidden rounded-sm"
+										onclick={(event) => {
+											event.stopPropagation();
+											openedImage = { url: mediaUrl(message), name: message.mediaName ?? 'gambar' };
+										}}
+										aria-label="Buka gambar"
+									>
+										<img
+											src={mediaUrl(message)}
+											alt={message.mediaName ?? 'Media'}
+											class="max-h-96 w-full object-contain"
+											loading="lazy"
+										/>
+									</button>
+								{:else if message.mediaMime?.startsWith('video/')}
+									<video
+										class="max-h-96 w-full max-w-sm rounded-sm"
+										controls
+										preload="metadata"
+										onclick={(event) => event.stopPropagation()}
+									>
+										<source src={mediaUrl(message)} type={message.mediaMime} />
+										Browser Anda tidak mendukung pemutaran video.
+									</video>
+								{:else}<a
+										class="rounded-sm bg-black/10 p-2 text-left text-sm opacity-80 dark:bg-black/30"
+										href={mediaUrl(message)}
+										target="_blank"
+										rel="noreferrer">{message.mediaName ?? 'Buka media'}</a
+									>{/if}
+							{/if}
 							{#if parts.quote}
 								<button
 									type="button"
@@ -391,15 +445,35 @@
 			<form
 				method="POST"
 				action="?/kirim"
-				use:enhance={() =>
-					async ({ update }) => {
-						await update({ reset: true, invalidateAll: false });
+				enctype="multipart/form-data"
+				onsubmit={(event) => {
+					if (sendingMessage) event.preventDefault();
+				}}
+				use:enhance={({ formData }) => {
+					if (sendingMessage) return;
+					sendingMessage = {
+						text: String(formData.get('isi') ?? '').trim(),
+						mediaName:
+							formData.get('media') instanceof File && (formData.get('media') as File).size > 0
+								? (formData.get('media') as File).name
+								: null
+					};
+					return async ({ result, update }) => {
+						const success = result.type === 'success';
+						await update({ reset: success, invalidateAll: false });
+						if (!success) {
+							sendingMessage = null;
+							return;
+						}
+						sendingMessage = null;
 						await invalidate('app:pesan');
 						replyToId = null;
+						mediaPreview = null;
 						await tick();
 						if (messageList) messageList.scrollTop = 0;
 						fokusInputPesan();
-					}}
+					};
+				}}
 				class="mt-4 flex w-full flex-col items-end gap-2 sm:flex-row sm:items-center"
 			>
 				<input type="hidden" name="penerimaId" value={selected ?? ''} />
@@ -425,18 +499,41 @@
 							>
 						</div>
 					{/if}
+					{#if mediaPreview}
+						<div
+							class="flex items-center gap-2 rounded-box border border-primary bg-base-200 px-3 py-2 text-sm"
+						>
+							<span class="min-w-0 flex-1 truncate">{mediaPreview.name}</span>
+							<button
+								type="button"
+								class="btn btn-ghost btn-square btn-xs"
+								aria-label="Hapus media"
+								onclick={() => (mediaPreview = null)}><Icon name="close" /></button
+							>
+						</div>
+					{/if}
 					<div class="flex items-center gap-2">
+						<label class="btn btn-ghost btn-square" title="Tambah media">
+							<input
+								class="hidden"
+								type="file"
+								name="media"
+								accept="image/*,video/mp4,audio/mpeg,application/pdf"
+								onchange={(event) =>
+									(mediaPreview = (event.currentTarget as HTMLInputElement).files?.[0] ?? null)}
+							/>
+							<Icon name="paperclip" />
+						</label>
 						<textarea
 							name="isi"
 							onkeydown={kirimDenganEnter}
 							class="textarea bg-base-200 dark:bg-base-300 h-12 min-h-12 max-h-32 w-full resize-y dark:border-none"
 							placeholder={selected ? 'Tulis pesan...' : 'Pilih percakapan terlebih dahulu'}
-							required
 							disabled={selected === null}
 							rows="1"></textarea>
 						<button
 							class="btn btn-primary btn-square shadow-none shrink-0"
-							disabled={selected === null}
+							disabled={selected === null || sendingMessage !== null}
 							aria-label="Kirim pesan"
 							title="Kirim pesan"><Icon name="telegram" /></button
 						>
@@ -447,6 +544,33 @@
 		</div>
 	</main>
 </div>
+{#if openedImage}
+	<div class="modal modal-open" role="dialog" aria-modal="true" aria-label="Pratinjau gambar">
+		<div class="modal-box flex w-fit max-w-[95vw] flex-col gap-4 p-3">
+			<img
+				src={openedImage.url}
+				alt={openedImage.name}
+				class="max-h-[75vh] max-w-[90vw] object-contain rounded-sm"
+			/>
+			<div class="flex justify-end gap-2">
+				<button type="button" class="btn btn-ghost btn-sm" onclick={() => (openedImage = null)}
+					>Tutup</button
+				>
+				<a
+					class="btn btn-primary btn-sm shadow-none"
+					href={openedImage.url}
+					download={openedImage.name}>Unduh</a
+				>
+			</div>
+		</div>
+		<button
+			type="button"
+			class="modal-backdrop"
+			aria-label="Tutup pratinjau"
+			onclick={() => (openedImage = null)}
+		></button>
+	</div>
+{/if}
 {#if contextMenu}
 	<!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events a11y_interactive_supports_focus a11y_click_events_have_key_events -->
 	<div
@@ -499,12 +623,16 @@
 					}}
 			>
 				<input type="hidden" name="messageId" value={editingMessage.id} />
-				<textarea name="isi" class="textarea mt-4 h-28 w-full" required
-					>{editingMessage.isi}</textarea
+				<textarea
+					name="isi"
+					class="textarea mt-4 h-28 w-full dark:bg-base-300 dark:border-none"
+					required>{editingMessage.isi}</textarea
 				>
 				<div class="modal-action">
-					<button type="button" class="btn" onclick={() => (editingMessage = null)}>Batal</button>
-					<button class="btn btn-primary">Simpan</button>
+					<button type="button" class="btn shadow-none" onclick={() => (editingMessage = null)}
+						>Batal</button
+					>
+					<button class="btn btn-primary shadow-none">Simpan</button>
 				</div>
 			</form>
 		</div>

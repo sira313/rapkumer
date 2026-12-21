@@ -8,6 +8,13 @@ export default defineConfig(({ mode }) => {
 
 	return {
 		plugins: [tailwindcss(), sveltekit(), devtoolsJson()],
+		server: isProd
+			? undefined
+			: {
+					// Cloudflare Quick Tunnels use a new random hostname each run.
+					// Keep this development-only; production remains restricted.
+					allowedHosts: true
+				},
 		build: {
 			minify: isProd ? 'esbuild' : false,
 			cssMinify: isProd

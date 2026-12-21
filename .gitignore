@@ -38,6 +38,8 @@ vite.config.ts.timestamp-*
 /data/sounds
 # Dinas luar attachments (undangan PDF, SPPD bukti PDF & foto)
 /data/dinas-luar
+# Chat media files
+/data/chat
 
 #cert
 /installer/cert

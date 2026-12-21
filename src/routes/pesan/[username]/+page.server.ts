@@ -3,6 +3,10 @@ import db from '$lib/server/db';
 import { tableAuthSession, tableAuthUser, tablePesan } from '$lib/server/db/schema';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
+import path from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { dataRoot } from '$lib/server/data-dirs';
 
 export async function load({ locals, params, depends }) {
 	depends('app:pesan');
@@ -69,7 +73,7 @@ export const actions = {
 			.replace(/\r\n/g, '\n')
 			.trim();
 		if (!id || !isi) return fail(400, { error: 'Pesan tidak boleh kosong.' });
-		const result = await db
+		await db
 			.update(tablePesan)
 			.set({ isi, updatedAt: new Date().toISOString() })
 			.where(and(eq(tablePesan.id, id), eq(tablePesan.pengirimId, locals.user.id)));
@@ -78,12 +82,12 @@ export const actions = {
 	hapus: async ({ request, locals }) => {
 		if (!locals.user) return fail(401, { error: 'Sesi Anda berakhir.' });
 		const id = Number((await request.formData()).get('messageId'));
-		const result = await db
+		await db
 			.delete(tablePesan)
 			.where(and(eq(tablePesan.id, id), eq(tablePesan.pengirimId, locals.user.id)));
 		return { success: true };
 	},
-	kirim: async ({ request, locals }) => {
+	kirim: async ({ request, locals, params }) => {
 		if (!locals.user)
 			return fail(401, { error: 'Sesi Anda berakhir. Masuk kembali untuk mengirim pesan.' });
 		const data = await request.formData();
@@ -92,7 +96,26 @@ export const actions = {
 			.trim();
 		const penerima = String(data.get('penerimaId') ?? '');
 		const replyToId = Number(data.get('replyToId') ?? 0) || null;
-		if (!isi) return fail(400, { error: 'Pesan masih kosong. Tulis pesan terlebih dahulu.' });
+		if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(params.username))
+			return fail(400, { error: 'Nama percakapan tidak valid.' });
+		const media = data.get('media');
+		const file = media instanceof File && media.size > 0 ? media : null;
+		if (!isi && !file) return fail(400, { error: 'Isi pesan atau media wajib diisi.' });
+		if (file && file.size > 10 * 1024 * 1024)
+			return fail(400, { error: 'Ukuran media maksimal 10 MB.' });
+		if (
+			file &&
+			![
+				'image/jpeg',
+				'image/png',
+				'image/gif',
+				'image/webp',
+				'video/mp4',
+				'audio/mpeg',
+				'application/pdf'
+			].includes(file.type)
+		)
+			return fail(400, { error: 'Jenis media tidak didukung.' });
 		if (penerima === 'all' && locals.user.type !== 'admin')
 			return fail(403, { error: 'Hanya admin yang dapat mengirim broadcast.' });
 		if (penerima === 'all') {
@@ -115,6 +138,19 @@ export const actions = {
 				.where(eq(tableAuthUser.id, penerimaId))
 				.limit(1);
 			if (!recipient.length) return fail(400, { error: 'Penerima tidak ditemukan.' });
+			let mediaPath: string | null = null;
+			if (file) {
+				const folder = path.join(dataRoot(), 'chat', params.username);
+				await mkdir(folder, { recursive: true });
+				const extension =
+					path
+						.extname(file.name)
+						.toLowerCase()
+						.replace(/[^a-z0-9.]/g, '') || '.bin';
+				const filename = `${randomUUID()}${extension}`;
+				await writeFile(path.join(folder, filename), Buffer.from(await file.arrayBuffer()));
+				mediaPath = `${params.username}/${filename}`;
+			}
 			if (replyToId) {
 				const reply = await db
 					.select({ id: tablePesan.id })
@@ -131,9 +167,15 @@ export const actions = {
 					.limit(1);
 				if (!reply.length) return fail(400, { error: 'Pesan yang dibalas tidak valid.' });
 			}
-			await db
-				.insert(tablePesan)
-				.values({ pengirimId: locals.user.id, penerimaId, isi, replyToId });
+			await db.insert(tablePesan).values({
+				pengirimId: locals.user.id,
+				penerimaId,
+				isi,
+				replyToId,
+				mediaPath,
+				mediaMime: file?.type ?? null,
+				mediaName: file?.name ?? null
+			});
 		}
 		return { success: true };
 	}

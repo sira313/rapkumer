@@ -29,6 +29,15 @@ setTimeout(() => {
 	});
 }, 1000);
 
+// Route loaders may query the database before the delayed background bootstrap
+// above runs. Keep one shared promise so the first request waits for all
+// idempotent schema migrations, while later requests reuse the completed work.
+let startupEnsuresPromise: Promise<void> | null = null;
+function ensureStartupSchema() {
+	startupEnsuresPromise ??= withDatabaseRequest(() => runStartupEnsures());
+	return startupEnsuresPromise;
+}
+
 // Prevent crash from socket write-after-close errors
 process.on('uncaughtException', (err) => {
 	if (
@@ -395,7 +404,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// eslint-disable-next-line @typescript-eslint/ban-ts-comment
 	// @ts-ignore -- allow adding a custom property to locals
 	event.locals.bodySizeLimit = bodySizeLimit;
-	return withDatabaseRequest(async () => _composed({ event, resolve }));
+	return withDatabaseRequest(async () => {
+		await ensureStartupSchema();
+		return _composed({ event, resolve });
+	});
 };
 
 const sqliteErrors = {

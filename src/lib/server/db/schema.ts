@@ -98,6 +98,9 @@ export const tablePesan = sqliteTable('pesan', {
 	penerimaId: int().references(() => tableAuthUser.id),
 	judul: text().notNull().default('Pesan'),
 	isi: text().notNull(),
+	mediaPath: text(),
+	mediaMime: text(),
+	mediaName: text(),
 	replyToId: int().references((): AnySQLiteColumn => tablePesan.id),
 	dibaca: int({ mode: 'boolean' }).notNull().default(false),
 	...audit
