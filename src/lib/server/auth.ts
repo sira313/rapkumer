@@ -10,6 +10,9 @@ const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
 const SESSION_REFRESH_THRESHOLD_SECONDS = 60 * 60 * 2; // refresh token when less than 2 hours remain
 const PASSWORD_KEY_LENGTH = 64;
 const PASSWORD_SALT_BYTES = 16;
+const DUMMY_PASSWORD_HASH =
+	'00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
+const DUMMY_PASSWORD_SALT = 'rapkumer-login-dummy-salt';
 
 // In-memory session cache — keyed by token hash, TTL 30s.
 // Invalidated on delete/refresh so stale data never persists.
@@ -124,7 +127,10 @@ export async function authenticateUser(username: string, password: string) {
 	const user = await db.query.tableAuthUser.findFirst({
 		where: eq(tableAuthUser.usernameNormalized, normalized)
 	});
-	if (!user) return null;
+	if (!user) {
+		verifyPassword(password, DUMMY_PASSWORD_HASH, DUMMY_PASSWORD_SALT);
+		return null;
+	}
 	const valid = verifyPassword(password, user.passwordHash, user.passwordSalt);
 	return valid ? user : null;
 }

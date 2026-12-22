@@ -144,6 +144,12 @@ export const appMenuItems: MenuItem[] = [
 		path: '/pesan'
 	},
 	{
+		title: 'Permohonan Reset Sandi',
+		icon: 'lock',
+		path: '/permohonan-reset',
+		condition: undefined
+	},
+	{
 		title: 'Cetak Dokumen',
 		icon: 'print',
 		path: '/cetak'

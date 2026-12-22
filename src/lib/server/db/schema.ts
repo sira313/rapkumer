@@ -361,6 +361,31 @@ export const tableLoginAttempt = sqliteTable(
 	]
 );
 
+export const tablePasswordResetRequest = sqliteTable(
+	'password_reset_request',
+	{
+		id: int().primaryKey({ autoIncrement: true }),
+		authUserId: int().references(() => tableAuthUser.id, { onDelete: 'set null' }),
+		usernameNormalized: text().notNull(),
+		displayName: text(),
+		reason: text({ enum: ['forgot_password', 'account_locked'] }).notNull(),
+		status: text({ enum: ['pending', 'approved', 'rejected', 'cancelled', 'expired'] })
+			.notNull()
+			.default('pending'),
+		requestIpHash: text(),
+		expiresAt: text().notNull(),
+		resolvedAt: text(),
+		resolvedBy: int().references(() => tableAuthUser.id),
+		resolutionNote: text(),
+		...audit
+	},
+	(table) => [
+		index('password_reset_request_status_idx').on(table.status),
+		index('password_reset_request_username_idx').on(table.usernameNormalized),
+		index('password_reset_request_created_idx').on(table.createdAt)
+	]
+);
+
 export const tableKelasRelations = relations(tableKelas, ({ one, many }) => ({
 	sekolah: one(tableSekolah, { fields: [tableKelas.sekolahId], references: [tableSekolah.id] }),
 	tahunAjaran: one(tableTahunAjaran, {

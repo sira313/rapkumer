@@ -9,13 +9,18 @@ import {
 	tablePresensiSettings,
 	tablePesan,
 	tableAuthUser,
-	tableUserFavorites
+	tableUserFavorites,
+	tablePasswordResetRequest
 } from '$lib/server/db/schema';
 import { cookieNames, findTitleByPath } from '$lib/utils.js';
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { resolveRoutePermission, WALI_KELAS_ONLY_PERMISSIONS } from './pengguna/permissions';
+import {
+	isAdminUser,
+	resolveRoutePermission,
+	WALI_KELAS_ONLY_PERMISSIONS
+} from './pengguna/permissions';
 
 type WaliKelasUser = {
 	type?: string;
@@ -65,6 +70,7 @@ async function verifyWaliKelasAccess(
 export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) => {
 	depends('app:presensi-guru-enabled');
 	depends('app:pesan-notifications');
+	depends('app:password-reset-requests');
 
 	const meta: PageMeta = {
 		title:
@@ -103,6 +109,12 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 				.select({ count: sql<number>`count(distinct ${tablePesan.pengirimId})` })
 				.from(tablePesan)
 				.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
+		: Promise.resolve([{ count: 0 }]);
+	const pendingPasswordResetCountPromise = isAdminUser(user)
+		? db
+				.select({ count: sql<number>`count(*)` })
+				.from(tablePasswordResetRequest)
+				.where(eq(tablePasswordResetRequest.status, 'pending'))
 		: Promise.resolve([{ count: 0 }]);
 	const latestIncomingMessagePromise =
 		user && !isPesanRoute
@@ -547,6 +559,7 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		activeSemesterTipe: academicContext?.activeSemesterTipe ?? null,
 		academicContext,
 		unreadChatCount: Number((await unreadChatCountPromise)[0]?.count ?? 0),
+		pendingPasswordResetCount: Number((await pendingPasswordResetCountPromise)[0]?.count ?? 0),
 		latestIncomingMessage: isPesanRoute ? null : await latestIncomingMessagePromise
 	};
 };

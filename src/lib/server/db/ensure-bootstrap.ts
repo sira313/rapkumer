@@ -21,6 +21,7 @@ import { ensureCoreSchema } from './ensure-core-schema';
 import { ensureDapodikSchema } from './ensure-dapodik';
 import { ensureJadwalBellSchema } from './ensure-jadwal-bell';
 import { ensureLoginAttemptsSchema } from './ensure-login-attempts';
+import { ensurePasswordResetRequestsSchema } from './ensure-password-reset-requests';
 import { ensurePermissionMigration } from './ensure-permission-migration';
 import { ensurePresensiSettingsSchema } from './ensure-presensi-settings';
 import { ensurePesanSchema } from './ensure-pesan';
@@ -45,6 +46,7 @@ export async function runStartupEnsures() {
 	await ensureJadwalBellSchema();
 	await ensurePresensiSettingsSchema();
 	await ensureLoginAttemptsSchema();
+	await ensurePasswordResetRequestsSchema();
 	await ensureBukuTamuSettingsSchema();
 	await ensureAiSettingsSchema();
 	await ensureUserAiSettingsSchema();

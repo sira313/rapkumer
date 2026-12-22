@@ -37,7 +37,7 @@
 				: 'bottom-40 lg:bottom-28'
 			: page.url.pathname === '/pesan'
 				? 'bottom-24 lg:bottom-6'
-				: 'bottom-24 md:bottom-6'
+				: 'bottom-24 lg:bottom-6'
 	}`}
 >
 	<button

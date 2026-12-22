@@ -43,6 +43,9 @@
 	const unreadChatCount = $derived(
 		(page.data as { unreadChatCount?: number } | null)?.unreadChatCount ?? 0
 	);
+	const pendingPasswordResetCount = $derived(
+		(page.data as { pendingPasswordResetCount?: number } | null)?.pendingPasswordResetCount ?? 0
+	);
 
 	const kelasAktif = $derived(
 		(page.data as { kelasAktif?: { id: number } | null } | null)?.kelasAktif ?? null
@@ -191,6 +194,9 @@
 	<span>{@html searchQueryMarker(search, item.title)}</span>
 	{#if item.path === '/pesan' && unreadChatCount > 0}
 		<span class="badge badge-primary badge-sm">{unreadChatCount}</span>
+	{/if}
+	{#if item.path === '/permohonan-reset' && pendingPasswordResetCount > 0}
+		<span class="badge badge-primary badge-sm">{pendingPasswordResetCount}</span>
 	{/if}
 	{#if search && item.tags?.length}
 		<div class="badge badge-xs badge-accent" title="Termasuk di dalam menu">tag</div>

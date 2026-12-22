@@ -360,7 +360,7 @@
 </svelte:head>
 
 {#if isLoginPage || isTamuPage || isUnauthenticatedError}
-	<div class="bg-base-200 flex min-h-screen flex-col items-center justify-center p-6">
+	<div class="bg-base-200 flex min-h-dvh flex-col items-center justify-center p-4 sm:p-6">
 		{#if isUnauthenticatedError}
 			<div class="w-full max-w-lg">
 				{@render children()}

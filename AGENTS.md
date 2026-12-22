@@ -86,6 +86,8 @@ strix -n -t ./ --scan-mode quick   # AI pentest (install & usage: docs/SKILLS.md
 - **`scripts/dev.js` runs two processes** — the icon generator and Vite dev server are spawned in parallel. Either crashing kills the whole dev session. `start-build.mjs` reads `.env` manually and resolves `build/index.js` from multiple candidate paths (scripts/, parent/, cwd/) so it works both in-repo and in installed-app layouts.
 - **DaisyUI `.fieldset` has `padding: 0`** — inputs are flush against container edge. Inside a scrollable container (`overflow-y: auto`), the focus outline (`outline-offset: 2px`) gets clipped. Fix: `global-modal.svelte` overrides `outline-offset: -2px` via `:global(.modal input:focus)`.
 - **Disabled buttons** with `title` for tooltip use `aria-disabled` alongside `disabled` (project convention).
+- **Admin list pages** use a `card bg-base-100 rounded-lg border border-none p-6 shadow-md` wrapper, a responsive header, and a DaisyUI `table` inside `overflow-x-auto`. Empty lists use an `alert` message instead of a bare paragraph.
+- **Admin-only routes** must enforce the role on the server and hide their menu item in `src/lib/components/menu-access.ts`; UI hiding alone is not authorization. Use `isAdminUser()` for routes available to both `admin` and `kepala_sekolah`.
 
 ## Absen presensi logic
 

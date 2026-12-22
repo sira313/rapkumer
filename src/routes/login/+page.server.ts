@@ -12,8 +12,14 @@ import { getAppVersion } from '$lib/server/app-info';
 import { isSecureRequest, resolveRequestProtocol } from '$lib/server/http';
 import { cookieNames } from '$lib/utils';
 import db from '$lib/server/db';
-import { tableKelas, tableMataPelajaran } from '$lib/server/db/schema';
-import { eq } from 'drizzle-orm';
+import {
+	tableKelas,
+	tableMataPelajaran,
+	tableAuthUser,
+	tablePasswordResetRequest
+} from '$lib/server/db/schema';
+import { and, eq, gte, sql } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
 import { fail, redirect } from '@sveltejs/kit';
 import { ensureWaliAsramaAccount } from '../pengguna/consolidation.server';
 import type { Actions, PageServerLoad } from './$types';
@@ -50,6 +56,69 @@ function logLoginEvent(message: string, details?: Record<string, unknown>) {
 }
 
 export const actions: Actions = {
+	requestReset: async ({ request, getClientAddress }) => {
+		const formData = await request.formData();
+		const username = String(formData.get('resetUsername') ?? '')
+			.trim()
+			.toLowerCase();
+		const reason = String(formData.get('resetReason') ?? 'forgot_password');
+		if (!username || username.length > 120 || !/^[a-z0-9][a-z0-9_-]*$/.test(username)) {
+			return fail(400, { message: 'Masukkan nama pengguna yang valid.' });
+		}
+		const client = getClientAddress();
+		const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+		const [recentRequests] = await db
+			.select({ count: sql<number>`count(*)` })
+			.from(tablePasswordResetRequest)
+			.where(
+				and(
+					eq(
+						tablePasswordResetRequest.requestIpHash,
+						createHash('sha256').update(client).digest('hex')
+					),
+					gte(tablePasswordResetRequest.createdAt, since)
+				)
+			);
+		if (Number(recentRequests?.count ?? 0) >= 5) {
+			return {
+				message: 'Jika akun ditemukan, permohonan reset akan diproses oleh admin sekolah.'
+			};
+		}
+
+		const now = new Date();
+		const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+		const [user] = await db
+			.select({ id: tableAuthUser.id, namaLengkap: tableAuthUser.namaLengkap })
+			.from(tableAuthUser)
+			.where(eq(tableAuthUser.usernameNormalized, username))
+			.limit(1);
+
+		if (user) {
+			const existing = await db
+				.select({ id: tablePasswordResetRequest.id })
+				.from(tablePasswordResetRequest)
+				.where(
+					and(
+						eq(tablePasswordResetRequest.authUserId, user.id),
+						eq(tablePasswordResetRequest.status, 'pending')
+					)
+				)
+				.limit(1);
+			if (!existing.length) {
+				await db.insert(tablePasswordResetRequest).values({
+					authUserId: user.id,
+					usernameNormalized: username,
+					displayName: user.namaLengkap,
+					reason: reason === 'account_locked' ? 'account_locked' : 'forgot_password',
+					status: 'pending',
+					expiresAt,
+					requestIpHash: createHash('sha256').update(client).digest('hex')
+				});
+			}
+		}
+
+		return { message: 'Jika akun ditemukan, permohonan reset akan diproses oleh admin sekolah.' };
+	},
 	login: async ({ request, cookies, getClientAddress, url }) => {
 		const formData = await request.formData();
 		const usernameRaw = String(formData.get('username') ?? '').trim();
@@ -69,7 +138,6 @@ export const actions: Actions = {
 		const block = await checkLoginBlocked(username || null, client);
 		if (block.blocked) {
 			const failures = await recentFailureCount(username || null, client);
-			await recordLoginAttempt(username || null, client, false);
 			await sleep(computeDelayMs(failures + 1));
 			logLoginEvent('Blocked by login guard', {
 				username,

@@ -32,6 +32,8 @@ export function isPathHiddenForUser(
 	if (path === '/presensi-guru' && ctx.presensiGuruEnabled === false) return true;
 
 	const user = ctx.user;
+	if (path === '/permohonan-reset')
+		return user?.type !== 'admin' && user?.type !== 'kepala_sekolah';
 	// /dinas-luar is the permohonan feature for non-admin roles; admin & kepala
 	// sekolah manage perjalanan dinas via the full /sppd page instead.
 	if (path === '/dinas-luar' && user && (user.type === 'admin' || user.type === 'kepala_sekolah')) {
