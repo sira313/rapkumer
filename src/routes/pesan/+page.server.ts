@@ -3,6 +3,8 @@ import db from '$lib/server/db';
 import { tableAuthSession, tableAuthUser, tablePesan } from '$lib/server/db/schema';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
+import { emitMessageEvent } from '$lib/server/message-events';
+import { sendMessagePush } from '$lib/server/push';
 
 export async function load({ locals, depends }) {
 	depends('app:pesan');
@@ -88,9 +90,18 @@ export const actions = {
 					.limit(1);
 				if (!reply.length) return fail(400, { error: 'Pesan yang dibalas tidak valid.' });
 			}
-			await db
+			const inserted = await db
 				.insert(tablePesan)
-				.values({ pengirimId: locals.user.id, penerimaId, isi, replyToId });
+				.values({ pengirimId: locals.user.id, penerimaId, isi, replyToId })
+				.returning({ id: tablePesan.id });
+			if (inserted[0]) {
+				emitMessageEvent(penerimaId, inserted[0].id);
+				void sendMessagePush(penerimaId, {
+					messageId: inserted[0].id,
+					body: isi.slice(0, 120),
+					url: `/pesan/${locals.user.username}`
+				});
+			}
 		}
 		return { success: true };
 	}

@@ -10,7 +10,7 @@
 		"db:cleanup": "node scripts/cleanup-orphans.mjs",
 		"db:purge": "node scripts/purge-db.mjs",
 		"dev": "node scripts/dev.js",
-		"build": "vite build",
+		"build": "node scripts/ensure-vapid.mjs && vite build",
 		"preview": "vite preview",
 		"start": "node scripts/start-build.mjs",
 		"package:win": "node scripts/prepare-windows.mjs",
@@ -43,6 +43,7 @@
 		"@tailwindcss/vite": "^4.3.2",
 		"@types/node": "^26.1.0",
 		"@types/qrcode": "^1.5.6",
+		"@types/web-push": "^3.6.4",
 		"daisyui": "^5.6.13",
 		"drizzle-kit": "^0.31.10",
 		"eslint": "^10.6.0",
@@ -71,6 +72,7 @@
 		"pdf-lib": "^1.17.1",
 		"puppeteer-core": "^25.3.0",
 		"qrcode": "^1.5.4",
-		"unzipper": "^0.12.5"
+		"unzipper": "^0.12.5",
+		"web-push": "^4.0.0"
 	}
 }

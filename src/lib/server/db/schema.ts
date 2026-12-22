@@ -106,6 +106,21 @@ export const tablePesan = sqliteTable('pesan', {
 	...audit
 });
 
+export const tablePushSubscription = sqliteTable(
+	'push_subscription',
+	{
+		id: int().primaryKey({ autoIncrement: true }),
+		userId: int()
+			.references(() => tableAuthUser.id, { onDelete: 'cascade' })
+			.notNull(),
+		endpoint: text().notNull(),
+		p256dh: text().notNull(),
+		auth: text().notNull(),
+		...audit
+	},
+	(table) => [unique().on(table.endpoint), index('push_subscription_user_idx').on(table.userId)]
+);
+
 export const tableAlamat = sqliteTable('alamat', {
 	id: int().primaryKey({ autoIncrement: true }),
 	jalan: text().notNull(),

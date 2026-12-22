@@ -7,6 +7,8 @@ import path from 'node:path';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dataRoot } from '$lib/server/data-dirs';
+import { emitMessageEvent } from '$lib/server/message-events';
+import { sendMessagePush } from '$lib/server/push';
 
 export async function load({ locals, params, depends }) {
 	depends('app:pesan');
@@ -191,15 +193,26 @@ export const actions = {
 					.limit(1);
 				if (!reply.length) return fail(400, { error: 'Pesan yang dibalas tidak valid.' });
 			}
-			await db.insert(tablePesan).values({
-				pengirimId: locals.user.id,
-				penerimaId,
-				isi,
-				replyToId,
-				mediaPath,
-				mediaMime: file?.type ?? null,
-				mediaName: file?.name ?? null
-			});
+			const inserted = await db
+				.insert(tablePesan)
+				.values({
+					pengirimId: locals.user.id,
+					penerimaId,
+					isi,
+					replyToId,
+					mediaPath,
+					mediaMime: file?.type ?? null,
+					mediaName: file?.name ?? null
+				})
+				.returning({ id: tablePesan.id });
+			if (inserted[0]) {
+				emitMessageEvent(penerimaId, inserted[0].id);
+				void sendMessagePush(penerimaId, {
+					messageId: inserted[0].id,
+					body: isi || 'Media baru',
+					url: `/pesan/${locals.user.username}`
+				});
+			}
 		}
 		return { success: true };
 	}

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ensureVapidEnv } from './ensure-vapid.mjs';
 
 function loadDotEnv() {
 	try {
@@ -34,6 +35,15 @@ function loadDotEnv() {
 }
 
 loadDotEnv();
+await ensureVapidEnv(
+	process.platform === 'win32'
+		? path.join(
+				process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || '', 'AppData', 'Local'),
+				'Rapkumer-data',
+				'.env'
+			)
+		: path.resolve(process.cwd(), '.env')
+);
 
 // Helpful debug: show the BODY_SIZE_LIMIT that will be used by the built server
 try {

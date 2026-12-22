@@ -115,7 +115,10 @@ if (Test-Path $startMjs) { Copy-Item $startMjs (Join-Path $appStage 'start-rapku
 
 # Ensure start-build.mjs (used by start-rapkumer.mjs) is available at the app root
 $startBuildSrc = Join-Path $projectRoot 'scripts/start-build.mjs'
-if (Test-Path $startBuildSrc) { Copy-Item $startBuildSrc (Join-Path $appStage 'start-build.mjs') -Force }
+if (Test-Path $startBuildSrc) {
+    Copy-Item $startBuildSrc (Join-Path $appStage 'start-build.mjs') -Force
+    Copy-Item (Join-Path $projectRoot 'scripts/ensure-vapid.mjs') (Join-Path $appStage 'ensure-vapid.mjs') -Force
+}
 
 # Copy convenience wrapper for manual migrations (optional for users)
 $wrapperBat = Join-Path $projectRoot 'installer\run-migrations.bat'
@@ -136,7 +139,8 @@ $requiredScripts = @(
     'seed-default-admin.mjs',
     'grant-admin-permissions.mjs',
     'notify-server-reload.mjs',
-    'start-build.mjs'
+    'start-build.mjs',
+    'ensure-vapid.mjs'
 )
 foreach ($s in $requiredScripts) {
     $src = Join-Path $projectRoot ('scripts\' + $s)

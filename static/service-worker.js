@@ -35,3 +35,37 @@ self.addEventListener('fetch', (event) => {
 		);
 	}
 });
+
+self.addEventListener('push', (event) => {
+	if (!event.data) return;
+	const payload = event.data.json();
+	event.waitUntil(
+		Promise.all([
+			self.registration.showNotification('Pesan baru', {
+				body: payload.body,
+				tag: `pesan-${payload.messageId}`,
+				data: { url: payload.url || '/pesan' }
+			}),
+			self.clients
+				.matchAll({ type: 'window', includeUncontrolled: true })
+				.then((clients) =>
+					clients.forEach((client) =>
+						client.postMessage({ type: 'message:new', messageId: payload.messageId })
+					)
+				)
+		])
+	);
+});
+
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	event.waitUntil(
+		self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+			const url = event.notification.data?.url || '/pesan';
+			const client = clients[0];
+			return client
+				? client.focus().then(() => client.navigate(url))
+				: self.clients.openWindow(url);
+		})
+	);
+});

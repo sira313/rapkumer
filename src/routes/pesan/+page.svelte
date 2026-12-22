@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto, preloadData } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import Icon from '$lib/components/icon.svelte';
-	import { onMount } from 'svelte';
 
 	let { data, form } = $props();
 	let selected = $state<number | 'all' | null>(null);
@@ -36,14 +36,36 @@
 		)
 	);
 	$effect(() => {
-		selected;
-		roomMessages.length;
+		const scrollKey = `${selected}:${roomMessages.length}`;
+		void scrollKey;
 		void tick().then(() => {
 			if (messageList) messageList.scrollTop = messageList.scrollHeight;
 		});
 	});
 	function aktifkanNotifikasi() {
-		if (typeof Notification !== 'undefined') Notification.requestPermission();
+		if (typeof Notification === 'undefined') return;
+		void Notification.requestPermission().then(async (permission) => {
+			if (permission !== 'granted' || !('serviceWorker' in navigator)) return;
+			const registration = await navigator.serviceWorker.register('/service-worker.js');
+			const config = await fetch('/api/pesan/push-config').then((response) => response.json());
+			if (!config.enabled) return;
+			const keyString = config.publicKey.replace(/-/g, '+').replace(/_/g, '/');
+			const key = Uint8Array.from(
+				atob(keyString.padEnd(Math.ceil(keyString.length / 4) * 4, '=')),
+				(char) => char.charCodeAt(0)
+			);
+			const subscription =
+				(await registration.pushManager.getSubscription()) ??
+				(await registration.pushManager.subscribe({
+					userVisibleOnly: true,
+					applicationServerKey: key
+				}));
+			await fetch('/api/pesan/push-subscription', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(subscription)
+			});
+		});
 	}
 	function tutupDropdownNavbar() {
 		(document.activeElement as HTMLElement | null)?.blur();
@@ -58,8 +80,10 @@
 		event.preventDefault();
 		event.stopPropagation();
 		tutupDropdownNavbar();
-		const target = `/pesan/${slugUsername(username)}`;
-		void goto(target, { noScroll: true, keepFocus: false });
+		void goto(resolve('/pesan/[username]', { username: slugUsername(username) }), {
+			noScroll: true,
+			keepFocus: false
+		});
 	}
 	function siapkanPercakapan(username: string) {
 		void preloadData(`/pesan/${slugUsername(username)}`);
@@ -103,10 +127,11 @@
 							class="btn btn-ghost h-auto min-h-12 w-full justify-start px-2 py-2 text-left"
 							onclick={(event) => bukaPercakapan(event, user.username)}
 							onpointerdown={() => siapkanPercakapan(user.username)}
-							href={`/pesan/${user.username
-								.toLowerCase()
-								.replace(/[^a-z0-9]+/g, '-')
-								.replace(/^-|-$/g, '')}`}
+							href={resolve(
+								// Dynamic username route; the generated route type cannot infer this value.
+								'/pesan/[username]',
+								{ username: slugUsername(user.username) }
+							)}
 						>
 							<div class="avatar indicator mr-2">
 								<span

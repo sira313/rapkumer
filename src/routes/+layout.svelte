@@ -45,6 +45,40 @@
 	});
 
 	onMount(() => {
+		let eventSource: EventSource | undefined;
+		let serviceWorker: ServiceWorkerContainer | undefined;
+		const handleWorkerMessage = (event: MessageEvent) => {
+			if (event.data?.type === 'message:new') void refreshNotifications();
+		};
+		const registerPush = async () => {
+			if (!data.user || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+			const config = await fetch('/api/pesan/push-config', { cache: 'no-store' }).then((response) =>
+				response.json()
+			);
+			if (!config.enabled) return;
+			serviceWorker = navigator.serviceWorker;
+			const registration = await serviceWorker.register('/service-worker.js');
+			serviceWorker.addEventListener('message', handleWorkerMessage);
+			if (Notification.permission !== 'granted') return;
+			const keyString = config.publicKey.replace(/-/g, '+').replace(/_/g, '/');
+			const applicationServerKey = Uint8Array.from(
+				atob(keyString.padEnd(Math.ceil(keyString.length / 4) * 4, '=')),
+				(char) => char.charCodeAt(0)
+			);
+			let subscription = await registration.pushManager.getSubscription();
+			if (!subscription)
+				subscription = await registration.pushManager.subscribe({
+					userVisibleOnly: true,
+					applicationServerKey
+				});
+			const response = await fetch('/api/pesan/push-subscription', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(subscription)
+			});
+			if (!response.ok) console.error('[push] subscription registration failed', response.status);
+		};
+		void registerPush().catch(() => undefined);
 		const sendPresence = () => {
 			if (data.user && document.visibilityState === 'visible')
 				void fetch('/api/presence', { method: 'POST', keepalive: true });
@@ -67,12 +101,19 @@
 				refreshingNotifications = false;
 			}
 		};
-		const notifications = window.setInterval(refreshNotifications, 5_000);
+		if (data.user && 'EventSource' in window) {
+			eventSource = new EventSource('/api/pesan/events');
+			eventSource.addEventListener('message:new', () => void refreshNotifications());
+		}
+		const notifications =
+			data.user && !eventSource ? window.setInterval(refreshNotifications, 60_000) : undefined;
 		document.addEventListener('visibilitychange', sendPresence);
 		document.addEventListener('visibilitychange', refreshNotifications);
 		return () => {
 			window.clearInterval(presence);
-			window.clearInterval(notifications);
+			if (notifications) window.clearInterval(notifications);
+			eventSource?.close();
+			serviceWorker?.removeEventListener('message', handleWorkerMessage);
 			document.removeEventListener('visibilitychange', sendPresence);
 			document.removeEventListener('visibilitychange', refreshNotifications);
 		};
