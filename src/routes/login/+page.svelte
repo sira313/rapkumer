@@ -1,6 +1,7 @@
 <script lang="ts">
 	import FormEnhance from '$lib/components/form-enhance.svelte';
 	import Icon from '$lib/components/icon.svelte';
+	import DarkMode from '$lib/components/dark-mode.svelte';
 
 	let showPassword = $state(false);
 	let resetDialog: HTMLDialogElement;
@@ -31,25 +32,35 @@
 	class="card bg-base-100 w-full max-w-sm overflow-hidden shadow-xl lg:max-w-4xl lg:card-side"
 >
 	<section
-		class="hidden flex-col justify-between gap-8 bg-base-300 p-10 text-base-content lg:flex lg:w-1/2"
+		class="login-panel relative hidden flex-col justify-between gap-8 overflow-hidden bg-base-300 p-10 text-base-content lg:flex lg:w-1/2"
 	>
-		<div class="flex items-center gap-3">
+		<svg class="login-hills" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true">
+			<path class="hill-back" d="M0 98 C150 90 240 24 400 10 V200 H0 Z" />
+			<path class="hill-middle" d="M0 132 C150 110 240 70 400 58 V200 H0 Z" />
+			<path class="hill-front" d="M0 164 C150 158 240 120 400 98 V200 H0 Z" />
+		</svg>
+		<div class="relative z-10 flex items-center gap-3">
 			<div class="rounded-box border-base-content/10 bg-base-100 border p-2 shadow-sm">
 				<img src="/logo.png" alt="Logo Rapkumer" class="size-10 object-contain" />
 			</div>
 			<span class="text-xl font-bold tracking-tight">Rapkumer</span>
 		</div>
-		<div class="max-w-sm space-y-4">
+		<div class="relative z-10 max-w-sm space-y-4">
 			<h2 class="text-3xl font-bold leading-tight">Satu ruang kerja untuk administrasi guru.</h2>
 			<p class="text-base-content/70 text-sm leading-relaxed">
 				Rapikan data kelas, nilai, presensi, dan rapor dalam satu alur kerja.
 			</p>
 		</div>
-		<p class="text-base-content/60 text-sm">Rapor Kurikulum Merdeka</p>
+		<p class="relative z-10 text-base-content/60 text-sm">Rapor Kurikulum Merdeka</p>
 	</section>
 
-	<section class="card-body justify-center gap-4 p-6 sm:p-8 lg:p-10 [@media(max-height:620px)]:p-4">
-		<header class="flex flex-col items-center text-center lg:items-start lg:text-left">
+	<section
+		class="card-body relative justify-center gap-4 p-6 sm:p-8 lg:p-10 [@media(max-height:620px)]:p-4"
+	>
+		<div class="absolute top-3 right-3 z-20 sm:top-4 sm:right-4">
+			<DarkMode />
+		</div>
+		<header class="relative flex flex-col items-center text-center lg:items-start lg:text-left">
 			<img
 				src="/logo.png"
 				alt="Logo Rapkumer"
@@ -122,18 +133,13 @@
 
 <dialog class="modal" bind:this={resetDialog}>
 	<div class="modal-box max-w-md">
-		<div class="mb-5 flex items-start justify-between gap-4">
+		<div class="mb-5">
 			<div>
 				<h2 class="text-xl font-semibold">Permohonan reset kata sandi</h2>
 				<p class="text-base-content/60 mt-1 text-sm">
 					Masukkan nama pengguna untuk mengajukan reset kepada admin sekolah.
 				</p>
 			</div>
-			<form method="dialog">
-				<button class="btn btn-ghost btn-sm btn-square shadow-none" aria-label="Tutup"
-					><Icon name="close" /></button
-				>
-			</form>
 		</div>
 		<FormEnhance action="?/requestReset" onsuccess={() => resetDialog?.close()}
 			>{#snippet children({ submitting })}<div class="space-y-4">
@@ -156,3 +162,25 @@
 	</div>
 	<form method="dialog" class="modal-backdrop"><button>Tutup</button></form>
 </dialog>
+
+<style>
+	.login-hills {
+		position: absolute;
+		inset: auto 0 -1.25rem;
+		height: 50%;
+		width: 100%;
+		pointer-events: none;
+	}
+
+	.hill-back {
+		fill: color-mix(in srgb, var(--color-base-300) 92%, black);
+	}
+
+	.hill-middle {
+		fill: color-mix(in srgb, var(--color-base-300) 84%, black);
+	}
+
+	.hill-front {
+		fill: color-mix(in srgb, var(--color-base-300) 74%, black);
+	}
+</style>
