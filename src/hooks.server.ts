@@ -333,6 +333,15 @@ const cookieParser: Handle = async ({ event, resolve }) => {
 	}
 
 	if (sekolahId === event.locals.sekolah?.id && !event.locals.sekolahDirty) {
+		if (
+			event.locals.sekolah &&
+			!event.locals.sekolah.penilaianAsrama &&
+			['/keasramaan', '/asesmen-keasramaan', '/rekap-keasramaan', '/cetak/keasramaan'].some(
+				(prefix) => event.url.pathname === prefix || event.url.pathname.startsWith(prefix + '/')
+			)
+		) {
+			throw error(404, 'Fitur keasramaan tidak diaktifkan untuk sekolah ini.');
+		}
 		return resolve(event);
 	}
 
@@ -374,6 +383,15 @@ const cookieParser: Handle = async ({ event, resolve }) => {
 	}
 
 	event.locals.sekolah = sekolah as Omit<Sekolah, 'logo'> | undefined;
+	if (
+		event.locals.sekolah &&
+		!event.locals.sekolah.penilaianAsrama &&
+		['/keasramaan', '/asesmen-keasramaan', '/rekap-keasramaan', '/cetak/keasramaan'].some(
+			(prefix) => event.url.pathname === prefix || event.url.pathname.startsWith(prefix + '/')
+		)
+	) {
+		throw error(404, 'Fitur keasramaan tidak diaktifkan untuk sekolah ini.');
+	}
 	return resolve(event);
 };
 

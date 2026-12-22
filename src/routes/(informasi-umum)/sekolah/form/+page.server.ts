@@ -95,6 +95,7 @@ export const actions = {
 
 		const formData = await request.formData();
 		const formSekolah = unflattenFormData<Sekolah>(formData);
+		formSekolah.penilaianAsrama = formData.get('penilaianAsrama') === 'on';
 
 		// Kepala sekolah can only save their own sekolah — never edit another one.
 		const activeUser = locals.user as { type?: string; sekolahId?: number } | null;

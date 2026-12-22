@@ -30,7 +30,7 @@ export async function load({ params, locals }) {
 	if (!(await canAccessKelas(locals.user, locals.sekolah.id, murid.kelasId))) {
 		error(403, 'Anda tidak memiliki akses ke kelas murid ini');
 	}
-	return { murid, meta };
+	return { murid, meta, penilaianAsrama: locals.sekolah.penilaianAsrama };
 }
 
 export const actions = {

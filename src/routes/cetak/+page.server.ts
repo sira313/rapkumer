@@ -91,6 +91,7 @@ export async function load({ locals, url, depends, parent }) {
 		muridCount: daftarMurid.length,
 		piagamRankingOptions,
 		tanggalMasuk,
-		tanggalBagiRaport
+		tanggalBagiRaport,
+		penilaianAsrama: locals.sekolah?.penilaianAsrama ?? true
 	};
 }

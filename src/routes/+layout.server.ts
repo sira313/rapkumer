@@ -556,6 +556,7 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		favorites,
 		hasMataPelajaran,
 		presensiGuruEnabled,
+		penilaianAsrama: sekolah?.penilaianAsrama ?? true,
 		activeSemesterTipe: academicContext?.activeSemesterTipe ?? null,
 		academicContext,
 		unreadChatCount: Number((await unreadChatCountPromise)[0]?.count ?? 0),

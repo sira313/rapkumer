@@ -39,7 +39,12 @@
 			{ value: 'biodata', label: 'Biodata' },
 			{ value: 'rapor', label: 'Rapor' },
 			{ value: 'piagam', label: 'Piagam' },
-			{ value: 'keasramaan', label: 'Rapor Keasramaan' },
+			...(data.penilaianAsrama
+				? ([{ value: 'keasramaan', label: 'Rapor Keasramaan' }] satisfies Array<{
+						value: DocumentType;
+						label: string;
+					}>)
+				: []),
 			{ value: 'jurnal-mengajar', label: 'Jurnal Mengajar' },
 			{ value: 'buku-tamu', label: 'Buku Tamu' },
 			{ value: 'presensi-guru', label: 'Presensi Guru' },

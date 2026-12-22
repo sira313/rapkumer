@@ -6,7 +6,8 @@
 	// deletion handled elsewhere; removed unused modal/toast imports
 	let { data } = $props();
 	let activeTab = $state(0);
-	const totalTabs = 5;
+	// svelte-ignore state_referenced_locally
+	const totalTabs = data.penilaianAsrama ? 5 : 4;
 
 	// openDeleteModal removed — deletion moved to dedicated route/modal
 </script>
@@ -373,38 +374,40 @@
 					</div>
 				</div>
 
-				<!-- data Wali Asuh -->
-				<input
-					type="radio"
-					bind:group={activeTab}
-					value={4}
-					class="tab"
-					aria-label="Wali Asuh (Opsional)"
-				/>
-				<div class="tab-content bg-base-100 p-4">
-					<div class="flex flex-col gap-2 sm:flex-row">
-						<fieldset class="fieldset flex-1">
-							<legend class="fieldset-legend">Nama Wali Asuh</legend>
-							<input
-								type="text"
-								class="input validator bg-base-200 dark:bg-base-300 w-full dark:border-none"
-								placeholder="Contoh: Budi Santoso"
-								name="waliAsuhNama"
-							/>
-						</fieldset>
-						<fieldset class="fieldset flex-1">
-							<legend class="fieldset-legend"
-								>NIP Wali Asuh <span class="text-xs text-gray-500">(Opsional)</span></legend
-							>
-							<input
-								type="text"
-								class="input bg-base-200 dark:bg-base-300 w-full dark:border-none"
-								placeholder="Contoh: NIP 19940505 201803 1 008"
-								name="waliAsuhNip"
-							/>
-						</fieldset>
+				{#if data.penilaianAsrama}
+					<!-- data Wali Asuh -->
+					<input
+						type="radio"
+						bind:group={activeTab}
+						value={4}
+						class="tab"
+						aria-label="Wali Asuh (Opsional)"
+					/>
+					<div class="tab-content bg-base-100 p-4">
+						<div class="flex flex-col gap-2 sm:flex-row">
+							<fieldset class="fieldset flex-1">
+								<legend class="fieldset-legend">Nama Wali Asuh</legend>
+								<input
+									type="text"
+									class="input validator bg-base-200 dark:bg-base-300 w-full dark:border-none"
+									placeholder="Contoh: Budi Santoso"
+									name="waliAsuhNama"
+								/>
+							</fieldset>
+							<fieldset class="fieldset flex-1">
+								<legend class="fieldset-legend"
+									>NIP Wali Asuh <span class="text-xs text-gray-500">(Opsional)</span></legend
+								>
+								<input
+									type="text"
+									class="input bg-base-200 dark:bg-base-300 w-full dark:border-none"
+									placeholder="Contoh: NIP 19940505 201803 1 008"
+									name="waliAsuhNip"
+								/>
+							</fieldset>
+						</div>
 					</div>
-				</div>
+				{/if}
 			</div>
 		</div>
 		<div

@@ -41,6 +41,9 @@
 	const presensiGuruEnabled = $derived(
 		(page.data as { presensiGuruEnabled?: boolean } | null)?.presensiGuruEnabled ?? true
 	);
+	const penilaianAsrama = $derived(
+		(page.data as { penilaianAsrama?: boolean } | null)?.penilaianAsrama ?? true
+	);
 	const unreadChatCount = $derived(messageNotifications.unreadChatCount);
 	const pendingPasswordResetCount = $derived(
 		(page.data as { pendingPasswordResetCount?: number } | null)?.pendingPasswordResetCount ?? 0
@@ -64,6 +67,11 @@
 	function filterMenuByUserType(items: MenuItem[]): MenuItem[] {
 		return items
 			.map((item) => {
+				if (
+					!penilaianAsrama &&
+					['/keasramaan', '/asesmen-keasramaan', '/rekap-keasramaan'].includes(item.path ?? '')
+				)
+					return null;
 				if (isHiddenForUser(item.path)) return null;
 				if (item.subMenu) {
 					const subMenu = item.subMenu;

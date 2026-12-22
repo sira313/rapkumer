@@ -258,19 +258,21 @@
 					{@render field('Kontak', data.murid.wali?.kontak)}
 				</div>
 			</div>
-			<!-- data Wali Asuh -->
-			<input
-				type="radio"
-				name="tab-detil-murid"
-				class="tab pointer-events-auto"
-				aria-label="Wali Asuh"
-			/>
-			<div class="tab-content bg-base-100 p-4">
-				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-					{@render field('Nama Wali Asuh', data.murid.waliAsuhNama)}
-					{@render field('NIP Wali Asuh', data.murid.waliAsuhNip)}
+			{#if (page.data as { penilaianAsrama?: boolean }).penilaianAsrama ?? true}
+				<!-- data Wali Asuh -->
+				<input
+					type="radio"
+					name="tab-detil-murid"
+					class="tab pointer-events-auto"
+					aria-label="Wali Asuh"
+				/>
+				<div class="tab-content bg-base-100 p-4">
+					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+						{@render field('Nama Wali Asuh', data.murid.waliAsuhNama)}
+						{@render field('NIP Wali Asuh', data.murid.waliAsuhNip)}
+					</div>
 				</div>
-			</div>
+			{/if}
 		</div>
 	</div>
 </div>

@@ -171,6 +171,7 @@ export const tableSekolah = sqliteTable('sekolah', {
 	statusKepalaSekolah: text({ enum: ['definitif', 'plt'] })
 		.default('definitif')
 		.notNull(),
+	penilaianAsrama: int({ mode: 'boolean' }).default(true).notNull(),
 	...audit
 });
 

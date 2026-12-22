@@ -273,7 +273,8 @@ export async function load({ params, locals }) {
 		formInit,
 		ptkList,
 		dapodikAktif,
-		canResetWalas
+		canResetWalas,
+		penilaianAsrama: locals.sekolah.penilaianAsrama
 	};
 }
 
@@ -288,6 +289,8 @@ export const actions = {
 		const fase = formData.fase?.trim() || null;
 		const waliNama = formData.waliKelas?.nama?.trim() || '';
 		const waliNipRaw = formData.waliKelas?.nip?.trim() || '';
+		const penilaianAsrama = Boolean(locals.sekolah.penilaianAsrama);
+		if (!penilaianAsrama) formData.waliAsrama = undefined;
 		const waliAsramaNama = formData.waliAsrama?.nama?.trim() || '';
 		const waliAsramaNip = formData.waliAsrama?.nip?.trim() || '';
 		const waliPegawaiIdRaw = Number(formData.waliKelasId ?? 0);

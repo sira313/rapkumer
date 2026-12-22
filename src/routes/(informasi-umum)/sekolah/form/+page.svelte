@@ -249,6 +249,23 @@
 					/>
 				</div>
 
+				<div class="fieldset md:col-span-2">
+					<label class="label cursor-pointer justify-start gap-3">
+						<input
+							type="checkbox"
+							class="checkbox checkbox-primary"
+							name="penilaianAsrama"
+							checked={initialSekolah?.penilaianAsrama ?? true}
+						/>
+						<span
+							><span class="font-semibold">Sekolah memiliki penilaian asrama</span><span
+								class="block text-sm opacity-70"
+								>Tampilkan fitur keasramaan dan penilaian asrama.</span
+							></span
+						>
+					</label>
+				</div>
+
 				<div class="fieldset">
 					<!-- Nama Kepala Sekolah -->
 					<legend class="fieldset-legend">Nama Kepala Sekolah</legend>

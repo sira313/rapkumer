@@ -167,6 +167,7 @@ export async function ensureCoreSchema() {
 			UNIQUE(kelas_id, nama)
 		)`,
 		`ALTER TABLE mata_pelajaran ADD COLUMN agama_key TEXT`,
+		`ALTER TABLE sekolah ADD COLUMN penilaian_asrama INTEGER NOT NULL DEFAULT 1`,
 		`CREATE TABLE IF NOT EXISTS auth_user_mata_pelajaran (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			auth_user_id INTEGER NOT NULL REFERENCES auth_user(id) ON DELETE CASCADE,
