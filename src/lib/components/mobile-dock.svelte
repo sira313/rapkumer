@@ -26,7 +26,8 @@
 	let search = $state('');
 
 	const user = $derived(page.data.user ?? null);
-	const unreadChatCount = $derived(page.data.unreadChatCount ?? 0);
+	import { messageNotifications } from '$lib/stores/message-notifications.svelte';
+	const unreadChatCount = $derived(messageNotifications.unreadChatCount);
 
 	const access = $derived({
 		user,

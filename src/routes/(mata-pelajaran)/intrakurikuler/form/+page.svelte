@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* eslint-disable svelte/valid-prop-names-in-kit-pages -- rendered as a modal component */
 	/* eslint-disable svelte/no-navigation-without-resolve -- small goto call used for form navigation */
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -40,7 +41,7 @@
 		indukList?: Array<{ nama: string; pembelajaranId: string }>;
 	} & Record<string, unknown>;
 
-	let { data }: { data: FormData } = $props();
+	let { data, oncancel }: { data: FormData; oncancel?: () => void } = $props();
 	const mode: 'add' | 'edit' = $derived(data?.mode === 'edit' ? 'edit' : 'add');
 	const mapel = $derived(data?.mapel ?? null);
 	const kelasAktif = $derived(data?.kelasAktif ?? mapel?.kelas ?? null);
@@ -211,6 +212,12 @@
 			daftarNamaTerbuka = false;
 			return;
 		}
+		// Enter in the combobox is only for choosing an option. Without this
+		// guard the browser submits the surrounding form when the highlighted
+		// option has not been committed yet, which closes the modal.
+		if (e.key === 'Enter' && daftarNamaTerbuka) {
+			e.preventDefault();
+		}
 		if (!daftarNamaTerbuka || namaTersaring.length === 0) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -232,7 +239,7 @@
 	onsuccess={async () => {
 		await Promise.all(invalidateTargets.map((token) => invalidate(token)));
 		if (typeof window !== 'undefined' && window.history?.state?.modal) {
-			history.back();
+			oncancel?.();
 		} else {
 			await goto('/intrakurikuler', { replaceState: true });
 		}
@@ -457,7 +464,7 @@
 			{/if}
 		</div>
 		<div class="modal-action">
-			<button type="button" class="btn btn-soft shadow-none mr-auto" onclick={() => history.back()}>
+			<button type="button" class="btn btn-soft shadow-none mr-auto" onclick={() => oncancel?.()}>
 				<Icon name="close-sm" />
 				Batal
 			</button>

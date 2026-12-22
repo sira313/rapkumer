@@ -154,8 +154,13 @@ export function modalRoute(anchor: HTMLAnchorElement, name: string) {
 			// that are already running because of `data-sveltekit-preload-data`)
 			const result = await preloadData(href);
 			if (result.type === 'loaded' && result.status === 200) {
-				/* eslint-disable-next-line svelte/no-navigation-without-resolve */
-				pushState(href, { modal: { data: result.data, name: name } });
+				// Keep the background route in the address bar. The modal data comes
+				// from the target route, but navigating to that route would remount the
+				// page and clear `page.state.modal` during subsequent invalidations.
+				// eslint-disable-next-line svelte/no-navigation-without-resolve
+				pushState(`${window.location.pathname}${window.location.search}`, {
+					modal: { data: result.data, name: name }
+				});
 			} else {
 				// something bad happened! try navigating
 				/* eslint-disable-next-line svelte/no-navigation-without-resolve */

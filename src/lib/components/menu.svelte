@@ -6,6 +6,7 @@
 	import Icon from './icon.svelte';
 	import { appMenuItems } from './menu';
 	import { isPathHiddenForUser } from './menu-access';
+	import { messageNotifications } from '$lib/stores/message-notifications.svelte';
 
 	const defaultExpanded = new StorageState<boolean>('menu-expanded');
 
@@ -40,9 +41,7 @@
 	const presensiGuruEnabled = $derived(
 		(page.data as { presensiGuruEnabled?: boolean } | null)?.presensiGuruEnabled ?? true
 	);
-	const unreadChatCount = $derived(
-		(page.data as { unreadChatCount?: number } | null)?.unreadChatCount ?? 0
-	);
+	const unreadChatCount = $derived(messageNotifications.unreadChatCount);
 	const pendingPasswordResetCount = $derived(
 		(page.data as { pendingPasswordResetCount?: number } | null)?.pendingPasswordResetCount ?? 0
 	);

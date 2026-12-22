@@ -17,6 +17,10 @@
 	import { jadwalIsEditing } from '$lib/stores/jadwal-edit';
 	import { StorageState } from '$lib/state.svelte';
 	import { get } from 'svelte/store';
+	import {
+		messageNotifications,
+		updateMessageNotifications
+	} from '$lib/stores/message-notifications.svelte';
 
 	import NavIndicator from '$lib/components/nav-indicator.svelte';
 	import ScrollToTop from '$lib/components/scroll-to-top.svelte';
@@ -33,6 +37,12 @@
 	let stoppingServer = $state(false);
 	let loggingOut = $state(false);
 	let lastNotifiedMessageId = $state(0);
+	$effect(() => {
+		updateMessageNotifications({
+			unreadChatCount: data.unreadChatCount,
+			latestIncomingMessage: data.latestIncomingMessage
+		});
+	});
 
 	onMount(() => {
 		const sendPresence = () => {
@@ -46,7 +56,10 @@
 			if (!data.user || document.visibilityState !== 'visible' || refreshingNotifications) return;
 			refreshingNotifications = true;
 			try {
-				await invalidate('app:pesan-notifications');
+				const response = await fetch('/api/pesan/notifications', { cache: 'no-store' });
+				if (!response.ok) return;
+				const notifications = await response.json();
+				updateMessageNotifications(notifications);
 				if (page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/')) {
 					await invalidate('app:pesan');
 				}
@@ -68,7 +81,7 @@
 	$effect(() => {
 		if (!data.user || page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/'))
 			return;
-		const message = data.latestIncomingMessage;
+		const message = messageNotifications.latestIncomingMessage;
 		if (!message || message.id <= lastNotifiedMessageId) return;
 		if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
 		lastNotifiedMessageId = message.id;
