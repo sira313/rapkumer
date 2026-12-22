@@ -161,10 +161,12 @@ export async function ensureCoreSchema() {
 			kode TEXT,
 			kkm INTEGER NOT NULL DEFAULT 0,
 			jenis TEXT NOT NULL,
+			agama_key TEXT,
 			created_at TEXT NOT NULL,
 			updated_at TEXT,
 			UNIQUE(kelas_id, nama)
 		)`,
+		`ALTER TABLE mata_pelajaran ADD COLUMN agama_key TEXT`,
 		`CREATE TABLE IF NOT EXISTS auth_user_mata_pelajaran (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			auth_user_id INTEGER NOT NULL REFERENCES auth_user(id) ON DELETE CASCADE,

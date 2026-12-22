@@ -48,7 +48,7 @@ export async function load({ url, locals, depends, parent }) {
 	}
 
 	const mapel = await db.query.tableMataPelajaran.findFirst({
-		columns: { id: true, nama: true, kelasId: true },
+		columns: { id: true, nama: true, kelasId: true, agamaKey: true },
 		where: eq(tableMataPelajaran.id, mapelId)
 	});
 
@@ -136,7 +136,7 @@ export async function load({ url, locals, depends, parent }) {
 	// Varian agama/PKS digabung; label memakai namaLokal fallback nama.
 	// Guru mapel ('user') hanya melihat mapel yang di-assign kepadanya.
 	const mapelRows = await db.query.tableMataPelajaran.findMany({
-		columns: { id: true, nama: true, namaLokal: true },
+		columns: { id: true, nama: true, namaLokal: true, agamaKey: true },
 		where: eq(tableMataPelajaran.kelasId, murid.kelasId),
 		orderBy: asc(tableMataPelajaran.nama)
 	});

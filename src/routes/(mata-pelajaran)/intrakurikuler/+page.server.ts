@@ -10,8 +10,9 @@ import {
 	tableAuthUserMataPelajaran,
 	tableDapodikPembelajaran
 } from '$lib/server/db/schema';
-import { agamaVariantNames, pksVariantNames } from '$lib/statics';
+import { agamaTambahanOptions, agamaVariantNames, pksVariantNames } from '$lib/statics';
 import { and, eq, inArray } from 'drizzle-orm';
+import { opsiMapelDapodik } from '$lib/server/dapodik-mapel-options';
 
 type MataPelajaranBase = Omit<MataPelajaran, 'tujuanPembelajaran'>;
 type MataPelajaranWithTp = MataPelajaranBase & {
@@ -803,5 +804,61 @@ export const actions = {
 		} else {
 			return { success: 'Mapel PKS sudah ada' };
 		}
+	},
+	async tambah_agama_tambahan({ request, cookies, locals }) {
+		const user = locals.user as { type?: string; pegawaiId?: number | null } | null;
+		const kelasId = Number(cookies.get(cookieNames.ACTIVE_KELAS_ID));
+		if (!Number.isInteger(kelasId) || kelasId <= 0)
+			return fail(400, { fail: 'Pilih kelas aktif terlebih dahulu.' });
+		if (!(await canManageImportUrutan(user, kelasId)))
+			return fail(403, { fail: 'Anda tidak memiliki akses untuk menambahkan mapel.' });
+		const form = await request.formData();
+		const nama = String(form.get('nama') ?? '').trim();
+		const agamaKey = String(form.get('agama_key') ?? '').trim();
+		const jenis = String(form.get('jenis') ?? 'wajib');
+		const kkm = Number(form.get('kkm') ?? 0);
+		const indukId = String(form.get('induk_pembelajaran_id') ?? '').trim();
+		if (!nama || !agamaTambahanOptions.some((option) => option.key === agamaKey))
+			return fail(400, { fail: 'Nama mapel dan agama wajib dipilih.' });
+		if (!['wajib', 'pilihan', 'mulok'].includes(jenis) || !Number.isFinite(kkm) || kkm < 0)
+			return fail(400, { fail: 'Jenis mapel atau KKM tidak valid.' });
+		const opsi = await opsiMapelDapodik(kelasId, locals.sekolah);
+		const referensi = opsi.dapodikMapelList.find((item) => item.nama === nama);
+		if (!referensi) return fail(400, { fail: 'Pilih mata pelajaran dari daftar Dapodik.' });
+		const existingRows = await db.query.tableMataPelajaran.findMany({
+			columns: { nama: true, agamaKey: true },
+			where: eq(tableMataPelajaran.kelasId, kelasId)
+		});
+		if (
+			existingRows.some(
+				(item) => item.agamaKey && item.nama !== 'Pendidikan Agama dan Budi Pekerti'
+			)
+		)
+			return fail(400, { fail: 'Kelas ini sudah memiliki satu mapel berbasis agama tambahan.' });
+		const pembelajaran = await db.query.tableDapodikPembelajaran.findMany({
+			where: eq(tableDapodikPembelajaran.kelasId, kelasId)
+		});
+		const mirror = pembelajaran.find(
+			(item) => item.nama === nama && item.mataPelajaranId === referensi.kode
+		);
+		const induk = indukId ? pembelajaran.find((item) => item.pembelajaranId === indukId) : null;
+		if (!mirror && !induk)
+			return fail(400, { fail: 'Pilih mata pelajaran induk Dapodik untuk mapel tambahan ini.' });
+		const existing = await db.query.tableMataPelajaran.findFirst({
+			where: and(eq(tableMataPelajaran.kelasId, kelasId), eq(tableMataPelajaran.nama, nama))
+		});
+		if (existing) return fail(400, { fail: `Mata pelajaran "${nama}" sudah ada di kelas ini.` });
+		await db.insert(tableMataPelajaran).values({
+			kelasId,
+			nama,
+			jenis: jenis as MataPelajaran['jenis'],
+			kkm: Math.round(kkm),
+			agamaKey,
+			dapodikMataPelajaranId: referensi.kode,
+			...(mirror
+				? { dapodikPembelajaranId: mirror.pembelajaranId }
+				: { dapodikIndukPembelajaranId: induk?.pembelajaranId })
+		});
+		return { success: `Mapel ${nama} berhasil ditambahkan.` };
 	}
 };

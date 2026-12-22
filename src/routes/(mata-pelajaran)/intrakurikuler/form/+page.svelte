@@ -39,6 +39,7 @@
 		kelasAktif?: KelasLite | null;
 		dapodikMapelList?: Array<{ nama: string; kode: string | null }>;
 		indukList?: Array<{ nama: string; pembelajaranId: string }>;
+		agamaMode?: boolean;
 	} & Record<string, unknown>;
 
 	let { data, oncancel }: { data: FormData; oncancel?: () => void } = $props();
@@ -58,7 +59,10 @@
 	const isPksParent = $derived(!!mapel?.nama && mapel.nama === pksParentName);
 	const disableNama = $derived(!kelasAktif || (mode === 'edit' && (isAgamaGroup || isPksGroup)));
 	const disableJenis = $derived(!kelasAktif || (mode === 'edit' && isAgamaGroup));
-	const formAction = $derived(mode === 'edit' ? '?/update' : '?/add');
+	// Form ini juga dirender di modal dari halaman /intrakurikuler. Gunakan URL
+	// route form secara eksplisit agar action tidak terkirim ke route induk.
+	const formAction = $derived(`/intrakurikuler/form?/${mode === 'edit' ? 'update' : 'add'}`);
+	const agamaMode = $derived(!!data?.agamaMode);
 	const invalidateTargets = $derived(
 		mode === 'edit'
 			? ['app:mapel', 'app:mapel_tp-rl', 'app:asesmen-formatif']
@@ -352,10 +356,11 @@
 				</p>
 				{#if agamaDapodikBlocked}
 					<div class="alert alert-soft alert-warning mt-2 flex items-center gap-2" role="alert">
-						<Icon name="alert" />
+						<Icon name="alert" class="size-5 shrink-0" />
 						<span
 							>Tidak dapat menambahkan mapel agama karena termasuk ke dalam PAPB dan sub mapel yang
-							sudah ada secara otomatis di tabel</span
+							sudah ada secara otomatis di tabel. Silahkan tambahkan mapel tambahan pada Rombel di
+							Dapodik lalu tarik data ulang.</span
 						>
 					</div>
 				{/if}
@@ -372,8 +377,7 @@
 						disabled={!kelasAktif}
 					/>
 					<p class="label text-wrap">
-						Nama lokal mata pelajaran di Dapodik (opsional). Kosongkan bila sama dengan Nama Mata
-						Pelajaran.
+						Khusus nama yang akan muncul di Rapor (opsional). Kosongkan bila sama dengan Dapodik.
 					</p>
 				</fieldset>
 			{/if}
@@ -450,6 +454,21 @@
 					{/each}
 				</select>
 			</fieldset>
+			{#if agamaMode}
+				<fieldset class="fieldset">
+					<legend class="fieldset-legend">Agama Murid</legend>
+					<select
+						name="agama_key"
+						class="select bg-base-200 w-full truncate dark:border-none"
+						required
+					>
+						<option value="">Pilih agama</option>
+						<option value="islam">Islam</option><option value="kristen">Kristen</option>
+						<option value="katolik">Katolik</option><option value="hindu">Hindu</option>
+						<option value="buddha">Buddha</option><option value="konghuchu">Konghucu</option>
+					</select>
+				</fieldset>
+			{/if}
 			{#if mode === 'edit' && isAgamaParent}
 				<p class="text-base-content/70 mt-2 text-sm">
 					Perubahan KKM akan diterapkan ke semua varian mata pelajaran Pendidikan Agama dan Budi

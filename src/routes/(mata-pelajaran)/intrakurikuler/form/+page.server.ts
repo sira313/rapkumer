@@ -6,8 +6,9 @@ import { isWaliOfKelas } from '$lib/server/kelas-akses';
 import { cookieNames, unflattenFormData } from '$lib/utils';
 import { fail } from '@sveltejs/kit';
 import { and, eq, sql } from 'drizzle-orm';
+import { agamaTambahanOptions } from '$lib/statics';
 
-export async function load({ parent, locals }) {
+export async function load({ parent, locals, url }) {
 	const { kelasAktif } = await parent();
 	const { dapodikMapelList, indukList } = kelasAktif?.id
 		? await opsiMapelDapodik(kelasAktif.id, locals.sekolah)
@@ -16,7 +17,8 @@ export async function load({ parent, locals }) {
 		meta: { title: `Form Mata Pelajaran` },
 		kelasAktif,
 		dapodikMapelList,
-		indukList: indukList.sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
+		indukList: indukList.sort((a, b) => a.nama.localeCompare(b.nama, 'id')),
+		agamaMode: url.searchParams.get('agama') === '1'
 	};
 }
 
@@ -29,6 +31,7 @@ export const actions = {
 			kkm?: string;
 			kode?: string;
 			induk_pembelajaran_id?: string;
+			agama_key?: string;
 		}>(await request.formData());
 
 		const kelasIdCookie = cookies.get(cookieNames.ACTIVE_KELAS_ID);
@@ -65,9 +68,24 @@ export const actions = {
 		const jenis = formMapel.jenis?.toLowerCase() as MataPelajaran['jenis'] | undefined;
 		const kkmValue = formMapel.kkm ? Number(formMapel.kkm) : Number.NaN;
 		const kode = formMapel.kode?.toString().trim() ?? '';
+		const agamaKey = formMapel.agama_key?.toString().trim() || null;
 
 		if (!nama || !jenis || Number.isNaN(kkmValue)) {
 			return fail(400, { fail: 'Harap lengkapi data mata pelajaran.' });
+		}
+		if (agamaKey && !agamaTambahanOptions.some((option) => option.key === agamaKey)) {
+			return fail(400, { fail: 'Agama murid tidak valid.' });
+		}
+		if (agamaKey) {
+			const agamaTambahan = await db.query.tableMataPelajaran.findFirst({
+				where: and(
+					eq(tableMataPelajaran.kelasId, kelasId),
+					sql`${tableMataPelajaran.agamaKey} is not null`
+				)
+			});
+			if (agamaTambahan) {
+				return fail(400, { fail: 'Kelas ini sudah memiliki satu mapel berbasis agama tambahan.' });
+			}
 		}
 
 		if (
@@ -141,6 +159,7 @@ export const actions = {
 			kelasId,
 			kode: kode || null,
 			urutan: (maxUrutan ?? 0) + 1,
+			...(agamaKey ? { agamaKey } : {}),
 			...(mirror ? { dapodikPembelajaranId: mirror.pembelajaranId } : {}),
 			...(!mirror && indukRow ? { dapodikIndukPembelajaranId: indukRow.pembelajaranId } : {}),
 			...(dapodikMatpelId ? { dapodikMataPelajaranId: dapodikMatpelId } : {})

@@ -5,7 +5,12 @@ const ensured = new Map<string, boolean>();
 export async function ensureSchema(name: string, statements: string[]) {
 	if (ensured.get(name)) return;
 	for (const statement of statements) {
-		await db.$client.execute(statement);
+		try {
+			await db.$client.execute(statement);
+		} catch (error) {
+			// Migrations may repeat an idempotent column addition on an existing DB.
+			if (!/duplicate column name/i.test(String(error))) throw error;
+		}
 	}
 	ensured.set(name, true);
 }

@@ -358,6 +358,16 @@
 						class="dropdown-content menu bg-base-100 border-base-300 z-50 mt-2 w-49 rounded-md border p-2 shadow-lg"
 					>
 						<li>
+							<a
+								href={canAddImportMapel ? '/intrakurikuler/form?agama=1' : '#'}
+								use:modalRoute={canAddImportMapel ? 'add-mapel-agama' : ''}
+								class="w-full text-left"
+								aria-disabled={!canAddImportMapel}
+							>
+								<Icon name="plus" /><span>Mapel Berbasis Agama</span>
+							</a>
+						</li>
+						<li>
 							<button
 								type="button"
 								class={`w-full text-left ${!canAddImportMapel ? 'pointer-events-none opacity-50' : ''}`}
@@ -419,45 +429,6 @@
 								<Icon name="export" />
 								Ekspor Mapel
 							</button>
-						</li>
-						<li>
-							<form
-								method="POST"
-								action="?/tambah_pks"
-								class="w-full"
-								use:enhance={() => {
-									toast({ message: 'Menambahkan mata pelajaran PKS...', type: 'info' });
-									return async ({ result }) => {
-										if (result.type === 'success') {
-											await Promise.all([
-												invalidate('app:mapel'),
-												invalidate('app:asesmen-formatif')
-											]);
-											const data = result.data as { success?: string } | undefined;
-											toast({
-												message: data?.success || 'Mata pelajaran PKS berhasil ditambahkan.',
-												type: 'success'
-											});
-										} else if (result.type === 'failure') {
-											const data = result.data as { fail?: string } | undefined;
-											toast({
-												message: data?.fail || 'Gagal menambahkan mata pelajaran PKS.',
-												type: 'error'
-											});
-										}
-									};
-								}}
-							>
-								<button
-									type="submit"
-									class={`flex w-full items-center gap-2 ${!canAddImportMapel || !hasKelasAktif ? 'pointer-events-none opacity-50' : ''}`}
-									disabled={!canAddImportMapel || !hasKelasAktif}
-									aria-disabled={!canAddImportMapel || !hasKelasAktif}
-								>
-									<Icon name="plus" />
-									<span>Tambah PKS</span>
-								</button>
-							</form>
 						</li>
 					</ul>
 				</div>

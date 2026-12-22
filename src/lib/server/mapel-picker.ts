@@ -9,7 +9,12 @@
 
 import { agamaMapelOptions, agamaParentName, pksMapelOptions, pksParentName } from '$lib/statics';
 
-export type MapelPickerRow = { id: number; nama: string | null; namaLokal: string | null };
+export type MapelPickerRow = {
+	id: number;
+	nama: string | null;
+	namaLokal: string | null;
+	agamaKey?: string | null;
+};
 export type MapelPickerOption = { id: number; nama: string };
 
 const FAMILIES = [
@@ -203,15 +208,17 @@ export function buildGuruMapelPicker(
  * menghitung varian milik agama lain.
  */
 export function relevanMapelUntukMurid(
-	rows: Array<{ id: number; nama: string | null; urutan: number | null }>,
+	rows: Array<{ id: number; nama: string | null; urutan: number | null; agamaKey?: string | null }>,
 	muridAgama: string | null | undefined
 ): Array<{ id: number; nama: string }> {
+	const agamaKey = muridAgamaKey(muridAgama);
 	const normMap = new Map(rows.map((r) => [norm(r.nama), r]));
 	let baseAgama: { id: number; nama: string | null } | null = null;
 	let basePks: { id: number; nama: string | null } | null = null;
 	const regular: Array<{ id: number; nama: string | null; urutan: number | null }> = [];
 
 	for (const r of rows) {
+		if (r.agamaKey && r.agamaKey !== agamaKey) continue;
 		if (isKeluargaAgama(r.nama)) {
 			if (norm(r.nama) === 'pendidikan agama dan budi pekerti') baseAgama = r;
 			continue;

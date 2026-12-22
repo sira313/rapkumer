@@ -113,6 +113,8 @@ export const agamaMapelOptions = [
 	}
 ] as const;
 
+export const agamaTambahanOptions = agamaMapelOptions.filter((option) => option.key !== 'umum');
+
 export type AgamaMapelKey = (typeof agamaMapelOptions)[number]['key'];
 
 export const agamaParentOption = agamaMapelOptions[0];

@@ -8,8 +8,12 @@
 	const formModalData = $derived.by(() => {
 		const modal = page.state.modal;
 		if (!modal) return null;
-		if (modal.name === 'add-mapel') {
-			return { ...modal.data, mode: 'add' } satisfies Record<string, unknown>;
+		if (modal.name === 'add-mapel' || modal.name === 'add-mapel-agama') {
+			return {
+				...modal.data,
+				mode: 'add',
+				agamaMode: modal.name === 'add-mapel-agama'
+			} satisfies Record<string, unknown>;
 		}
 		if (modal.name === 'edit-mapel') {
 			return { ...modal.data, mode: 'edit' } satisfies Record<string, unknown>;
