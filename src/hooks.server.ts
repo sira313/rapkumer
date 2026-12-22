@@ -137,7 +137,8 @@ const PUBLIC_ROUTE_IDS = new Set([
 	'/logout',
 	'/tamu',
 	'/jadwal-pelajaran',
-	'/api/buku-tamu'
+	'/api/buku-tamu',
+	'/api/login-background'
 ]);
 
 // Image endpoints exempt from the menu-permission guard. They are fetched by the

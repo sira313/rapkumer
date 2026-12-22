@@ -48,6 +48,8 @@ strix -n -t ./ --scan-mode quick   # AI pentest (install & usage: docs/SKILLS.md
 ## UI conventions
 
 - **Forms**: use `form-enhance.svelte` with `flatten`/`unflatten`/`populateForm` from `$lib/utils.ts`.
+- **Settings cards**: use `<section class="card bg-base-100 rounded-lg border border-none p-6 shadow-md">`, a `header` with `mb-4 space-y-2`, `h2` using `text-xl font-semibold`, and descriptive text using `text-base-content/70 text-sm`.
+- **Settings forms**: wrap fields in DaisyUI `fieldset` with `fieldset-legend`; use `file-input w-full` for file uploads. Primary save buttons use `btn btn-primary shadow-none`, show a submitting label with an ellipsis, and are disabled while submitting.
 - **Toasts**: `import { toast } from '$lib/components/toast.svelte'`.
 - **Icons**: add SVG to `src/lib/icons/`, then `node scripts/icon.js` generates `__icons.d.ts` (gitignored, don't commit). Use `<Icon name="..." />` in Svelte markup. For modal HTML body, use component-based body instead of string (e.g., `body: MyComponent, bodyProps: {...}`) so `<Icon name="..." />` works inside it. Do not use `import svg from '$lib/icons/name.svg?raw'`.
 - **Text**: Indonesian for users, English for code/comments.

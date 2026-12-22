@@ -13,6 +13,7 @@
 	import DatabaseCard from '$lib/components/settings/database-card.svelte';
 	import BukuTamuPasskeyCard from '$lib/components/settings/buku-tamu-passkey-card.svelte';
 	import AiKeyCard from '$lib/components/settings/ai-key-card.svelte';
+	import LoginBackgroundCard from '$lib/components/settings/login-background-card.svelte';
 	import FormEnhance from '$lib/components/form-enhance.svelte';
 	import type { PageData } from './$types';
 
@@ -78,7 +79,10 @@
 	</div>
 {/if}
 
-{#if isAdminOnly}
+{#if isAdmin}
+	<div class="mt-4">
+		<LoginBackgroundCard />
+	</div>
 	<div class="mt-4">
 		<div class="card bg-base-100 shadow-sm">
 			<div class="card-body">

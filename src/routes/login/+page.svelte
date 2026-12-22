@@ -33,25 +33,45 @@
 >
 	<section
 		class="login-panel relative hidden flex-col justify-between gap-8 overflow-hidden bg-base-300 p-10 text-base-content lg:flex lg:w-1/2"
+		class:login-panel-with-image={data.loginBackground}
 	>
-		<svg class="login-hills" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true">
+		{#if data.loginBackground}
+			<img
+				src={data.loginBackground}
+				alt=""
+				aria-hidden="true"
+				class="pointer-events-none absolute inset-0 size-full object-cover"
+			/>
+			<div class="pointer-events-none absolute inset-0 bg-black/40" aria-hidden="true"></div>
+		{/if}
+		<svg
+			class="login-hills"
+			class:hidden={data.loginBackground}
+			viewBox="0 0 400 200"
+			preserveAspectRatio="none"
+			aria-hidden="true"
+		>
 			<path class="hill-back" d="M0 98 C150 90 240 24 400 10 V200 H0 Z" />
 			<path class="hill-middle" d="M0 132 C150 110 240 70 400 58 V200 H0 Z" />
 			<path class="hill-front" d="M0 164 C150 158 240 120 400 98 V200 H0 Z" />
 		</svg>
-		<div class="relative z-10 flex items-center gap-3">
+		<div class="login-copy-with-shadow relative z-10 flex items-center gap-3">
 			<div class="rounded-box border-base-content/10 bg-base-100 border p-2 shadow-sm">
 				<img src="/logo.png" alt="Logo Rapkumer" class="size-10 object-contain" />
 			</div>
-			<span class="text-xl font-bold tracking-tight">Rapkumer</span>
+			<span class="login-brand text-xl font-bold tracking-tight">Rapkumer</span>
 		</div>
-		<div class="relative z-10 max-w-sm space-y-4">
-			<h2 class="text-3xl font-bold leading-tight">Satu ruang kerja untuk administrasi guru.</h2>
-			<p class="text-base-content/70 text-sm leading-relaxed">
+		<div class="login-copy-with-shadow relative z-10 max-w-sm space-y-4">
+			<h2 class="login-copy-title text-3xl font-bold leading-tight">
+				Satu ruang kerja untuk administrasi guru.
+			</h2>
+			<p class="login-copy-description text-base-content/70 text-sm leading-relaxed">
 				Rapikan data kelas, nilai, presensi, dan rapor dalam satu alur kerja.
 			</p>
 		</div>
-		<p class="relative z-10 text-base-content/60 text-sm">Rapor Kurikulum Merdeka</p>
+		<p class="login-copy-with-shadow login-copy-footer relative z-10 text-base-content/60 text-sm">
+			Rapor Kurikulum Merdeka
+		</p>
 	</section>
 
 	<section
@@ -170,6 +190,17 @@
 		height: 50%;
 		width: 100%;
 		pointer-events: none;
+	}
+
+	.login-panel-with-image .login-brand,
+	.login-panel-with-image .login-copy-title,
+	.login-panel-with-image .login-copy-description,
+	.login-panel-with-image .login-copy-footer {
+		color: white;
+	}
+
+	.login-panel-with-image .login-copy-with-shadow {
+		text-shadow: 0 2px 4px rgb(0 0 0 / 75%);
 	}
 
 	.hill-back {

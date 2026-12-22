@@ -23,6 +23,8 @@ import { createHash } from 'node:crypto';
 import { fail, redirect } from '@sveltejs/kit';
 import { ensureWaliAsramaAccount } from '../pengguna/consolidation.server';
 import type { Actions, PageServerLoad } from './$types';
+import fs from 'node:fs/promises';
+import { loginBackgroundFilePath } from '$lib/server/login-background';
 
 function resolveRedirectTarget(value: string | null) {
 	if (!value) return null;
@@ -45,7 +47,15 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		description: 'Masuk ke Rapkumer untuk mengelola data administrasi guru.'
 	};
 
-	return { meta, appVersion: getAppVersion(), initialRetryAfterSeconds: 0 };
+	let loginBackground: string | null = null;
+	try {
+		const stat = await fs.stat(loginBackgroundFilePath());
+		loginBackground = `/api/login-background?v=${stat.mtimeMs}`;
+	} catch {
+		// Use the default hills when no custom image exists.
+	}
+
+	return { meta, appVersion: getAppVersion(), initialRetryAfterSeconds: 0, loginBackground };
 };
 
 const LOGIN_LOG_PREFIX = '[login action]';
