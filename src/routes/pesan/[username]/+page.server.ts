@@ -4,7 +4,7 @@ import { tableAuthSession, tableAuthUser, tablePesan } from '$lib/server/db/sche
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
 import path from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dataRoot } from '$lib/server/data-dirs';
 
@@ -82,6 +82,30 @@ export const actions = {
 	hapus: async ({ request, locals }) => {
 		if (!locals.user) return fail(401, { error: 'Sesi Anda berakhir.' });
 		const id = Number((await request.formData()).get('messageId'));
+		if (!Number.isInteger(id) || id <= 0) return fail(400, { error: 'Pesan tidak valid.' });
+
+		const messages = await db
+			.select({ mediaPath: tablePesan.mediaPath })
+			.from(tablePesan)
+			.where(and(eq(tablePesan.id, id), eq(tablePesan.pengirimId, locals.user.id)))
+			.limit(1);
+		if (!messages.length) return fail(404, { error: 'Pesan tidak ditemukan.' });
+
+		const mediaPath = messages[0].mediaPath;
+		if (mediaPath) {
+			const chatRoot = path.resolve(dataRoot(), 'chat');
+			const mediaFile = path.resolve(chatRoot, mediaPath);
+			const relativePath = path.relative(chatRoot, mediaFile);
+			if (relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath)) {
+				try {
+					await unlink(mediaFile);
+				} catch (error) {
+					// File yang tidak ada tidak perlu menggagalkan penghapusan pesan.
+					if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+				}
+			}
+		}
+
 		await db
 			.delete(tablePesan)
 			.where(and(eq(tablePesan.id, id), eq(tablePesan.pengirimId, locals.user.id)));
