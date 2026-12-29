@@ -9,6 +9,100 @@
 	--breakpoint-ssm: 480px;
 }
 
+/* Page layout follows available space. Shell controls and dialogs follow the viewport. */
+[data-page-content] {
+	container: page / inline-size;
+}
+
+@custom-variant page-layout (&:where([data-page-content] *):not(:where(dialog *, dialog, [data-viewport], [data-viewport] *)));
+@custom-variant viewport-layout (&:where(:not([data-page-content] *), dialog, dialog *, [data-viewport], [data-viewport] *));
+
+@custom-variant ssm {
+	@container page (width >= 30rem) {
+		@variant page-layout {
+			@slot;
+		}
+	}
+	@media (width >= 30rem) {
+		@variant viewport-layout {
+			@slot;
+		}
+	}
+}
+@custom-variant sm {
+	@container page (width >= 40rem) {
+		@variant page-layout {
+			@slot;
+		}
+	}
+	@media (width >= 40rem) {
+		@variant viewport-layout {
+			@slot;
+		}
+	}
+}
+@custom-variant max-sm {
+	@container page (width < 40rem) {
+		@variant page-layout {
+			@slot;
+		}
+	}
+	@media (width < 40rem) {
+		@variant viewport-layout {
+			@slot;
+		}
+	}
+}
+@custom-variant md {
+	@container page (width >= 48rem) {
+		@variant page-layout {
+			@slot;
+		}
+	}
+	@media (width >= 48rem) {
+		@variant viewport-layout {
+			@slot;
+		}
+	}
+}
+@custom-variant lg {
+	@container page (width >= 64rem) {
+		@variant page-layout {
+			@slot;
+		}
+	}
+	@media (width >= 64rem) {
+		@variant viewport-layout {
+			@slot;
+		}
+	}
+}
+@custom-variant xl {
+	@container page (width >= 80rem) {
+		@variant page-layout {
+			@slot;
+		}
+	}
+	@media (width >= 80rem) {
+		@variant viewport-layout {
+			@slot;
+		}
+	}
+}
+
+@custom-variant 2xl {
+	@container page (width >= 96rem) {
+		@variant page-layout {
+			@slot;
+		}
+	}
+	@media (width >= 96rem) {
+		@variant viewport-layout {
+			@slot;
+		}
+	}
+}
+
 @utility prose {
 	:root & {
 		:where(code):not(pre > code) {

@@ -326,40 +326,42 @@
 	});
 </script>
 
-<BellStatus {bellActive} {hariIni} {nextEventMessage} class="alert alert-info alert-soft mb-4" />
+<div class="@container">
+	<BellStatus {bellActive} {hariIni} {nextEventMessage} class="alert alert-info alert-soft mb-4" />
 
-{#if presensiWarningVisible}
-	<div class="alert alert-warning alert-soft mb-4 flex items-center gap-3">
-		<Icon name="warning" class="h-5 w-5 shrink-0" />
-		<span>
-			Bapak/Ibu belum melakukan presensi guru hari ini. Silakan lakukan presensi melalui tombol
-			berikut:
-		</span>
-		<button
-			class="btn btn-primary btn-sm ml-auto shrink-0 shadow-none"
-			type="button"
-			title="Presensi Sekarang"
-			onclick={openPresensiGuruModal}
-		>
-			<Icon name="pen" />
-			<span class="hidden sm:inline">Presensi Sekarang</span>
-		</button>
-	</div>
-{/if}
+	{#if presensiWarningVisible}
+		<div class="alert alert-warning alert-soft mb-4 flex items-center gap-3">
+			<Icon name="warning" class="h-5 w-5 shrink-0" />
+			<span>
+				Bapak/Ibu belum melakukan presensi guru hari ini. Silakan lakukan presensi melalui tombol
+				berikut:
+			</span>
+			<button
+				class="btn btn-primary btn-sm ml-auto shrink-0 shadow-none"
+				type="button"
+				title="Presensi Sekarang"
+				onclick={openPresensiGuruModal}
+			>
+				<Icon name="pen" />
+				<span class="hidden @2xl:inline">Presensi Sekarang</span>
+			</button>
+		</div>
+	{/if}
 
-<!-- Kontainer Utama Grid -->
-<div class="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
-	<!-- Kolom 1: Data Utama & Statistik -->
-	<div class="flex flex-col gap-4">
-		<SekolahOverviewCard {sekolah} />
-		<FavoriteMenusCard favorites={data.favorites ?? []} />
-		<RombelMuridStats rombel={statistikDashboard.rombel} murid={statistikDashboard.murid} />
-		<MapelEkstrakurikulerStats mapel={mapelStats} ekstrakurikuler={ekstrakurikulerStats} />
-	</div>
+	<!-- Kontainer Utama Grid -->
+	<div class="grid w-full grid-cols-1 gap-4 @3xl:grid-cols-2">
+		<!-- Kolom 1: Data Utama & Statistik -->
+		<div class="@container flex min-w-0 flex-col gap-4">
+			<SekolahOverviewCard {sekolah} />
+			<FavoriteMenusCard favorites={data.favorites ?? []} />
+			<RombelMuridStats rombel={statistikDashboard.rombel} murid={statistikDashboard.murid} />
+			<MapelEkstrakurikulerStats mapel={mapelStats} ekstrakurikuler={ekstrakurikulerStats} />
+		</div>
 
-	<!-- Kolom 2: Progress & Aksi -->
-	<div class="flex flex-col gap-4">
-		<ProgressCard progress={progressStats} />
-		<QuickActionsCard />
+		<!-- Kolom 2: Progress & Aksi -->
+		<div class="@container flex min-w-0 flex-col gap-4">
+			<ProgressCard progress={progressStats} />
+			<QuickActionsCard />
+		</div>
 	</div>
 </div>

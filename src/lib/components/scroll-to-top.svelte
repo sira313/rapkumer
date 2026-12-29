@@ -3,7 +3,7 @@
 
 	const SELECTOR = '[data-scroll-container]';
 
-	let isVisible = $state(false);
+	let { isVisible = $bindable(false) }: { isVisible?: boolean } = $props();
 
 	function scrollToTop() {
 		const scrollContainer = document.querySelector(SELECTOR) as HTMLElement | null;
@@ -20,13 +20,17 @@
 	$effect(() => {
 		const scrollContainer = document.querySelector(SELECTOR);
 		if (!scrollContainer) return;
+		handleScroll();
 		scrollContainer.addEventListener('scroll', handleScroll);
-		return () => scrollContainer.removeEventListener('scroll', handleScroll);
+		return () => {
+			scrollContainer.removeEventListener('scroll', handleScroll);
+			isVisible = false;
+		};
 	});
 </script>
 
 {#if isVisible}
-	<div class="fab end-6 bottom-40 md:end-12 md:bottom-24 xl:bottom-6">
+	<div class="fixed end-6 bottom-24 z-30 md:end-12 lg:end-1 lg:bottom-16">
 		<button
 			type="button"
 			class="btn btn-lg btn-circle btn-primary"

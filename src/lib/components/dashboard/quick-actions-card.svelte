@@ -72,14 +72,14 @@
 </script>
 
 <div class="card bg-base-100 rounded-box shadow-md">
-	<div class="card-body">
-		<h2 class="card-title mb-4">
+	<div class="card-body @container">
+		<h2 class="card-title mb-2">
 			<span class="text-xl">
 				<Icon name="gear" />
 			</span>
 			Tindakan Cepat
 		</h2>
-		<div class="grid grid-cols-1 gap-2">
+		<div class="grid grid-cols-1 gap-2 @sm:grid-cols-2 @xl:grid-cols-3">
 			<a
 				href={resolve('/pengaturan')}
 				onclick={(e) => {
@@ -87,7 +87,7 @@
 						e.preventDefault();
 					}
 				}}
-				class="btn btn-primary w-full shadow-none"
+				class="btn btn-primary w-full shadow-none @sm:col-span-2 @xl:col-span-1"
 				class:btn-disabled={!canDashboardManage}
 				aria-disabled={!canDashboardManage}
 				title={!canDashboardManage ? 'Anda tidak memiliki izin untuk melakukan tindakan cepat' : ''}
@@ -95,39 +95,33 @@
 				<Icon name="gear" />
 				Pengaturan
 			</a>
-			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
-				<button
-					type="button"
-					onclick={() => (canDownloadBackup ? handleBackupDownload() : undefined)}
-					class="btn btn-outline btn-accent w-full shadow-none"
-					disabled={downloadingBackup || !canDownloadBackup}
-					aria-disabled={!canDownloadBackup}
-					aria-busy={downloadingBackup}
-					title={!canDownloadBackup
-						? 'Anda tidak memiliki izin untuk melakukan tindakan cepat'
-						: ''}
-				>
-					{#if downloadingBackup}
-						<span class="loading loading-spinner loading-sm"></span>
-					{:else}
-						<Icon name="database" />
-					{/if}
-					<span>{downloadingBackup ? 'Mengunduh…' : 'Backup Data'}</span>
-				</button>
-				<button
-					type="button"
-					onclick={() => (canDashboardManage ? handleImport() : undefined)}
-					class="btn btn-outline btn-accent w-full shadow-none"
-					disabled={!canDashboardManage}
-					aria-disabled={!canDashboardManage}
-					title={!canDashboardManage
-						? 'Anda tidak memiliki izin untuk melakukan tindakan cepat'
-						: ''}
-				>
-					<Icon name="import" />
-					Import Data
-				</button>
-			</div>
+			<button
+				type="button"
+				onclick={() => (canDownloadBackup ? handleBackupDownload() : undefined)}
+				class="btn btn-outline btn-accent w-full shadow-none"
+				disabled={downloadingBackup || !canDownloadBackup}
+				aria-disabled={!canDownloadBackup}
+				aria-busy={downloadingBackup}
+				title={!canDownloadBackup ? 'Anda tidak memiliki izin untuk melakukan tindakan cepat' : ''}
+			>
+				{#if downloadingBackup}
+					<span class="loading loading-spinner loading-sm"></span>
+				{:else}
+					<Icon name="database" />
+				{/if}
+				<span>{downloadingBackup ? 'Mengunduh…' : 'Backup Data'}</span>
+			</button>
+			<button
+				type="button"
+				onclick={() => (canDashboardManage ? handleImport() : undefined)}
+				class="btn btn-outline btn-accent w-full shadow-none"
+				disabled={!canDashboardManage}
+				aria-disabled={!canDashboardManage}
+				title={!canDashboardManage ? 'Anda tidak memiliki izin untuk melakukan tindakan cepat' : ''}
+			>
+				<Icon name="import" />
+				Import Data
+			</button>
 		</div>
 	</div>
 </div>

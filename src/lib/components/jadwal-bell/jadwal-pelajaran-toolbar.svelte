@@ -53,7 +53,8 @@
 		{/if}
 		<button
 			type="button"
-			class="btn btn-soft shadow-none xl:hidden"
+			data-viewport
+			class="btn btn-soft shadow-none lg:hidden"
 			onclick={onKode}
 			title="Kode Kegiatan"
 		>

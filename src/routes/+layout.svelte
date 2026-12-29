@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { dev } from '$app/environment';
 	import { invalidate, onNavigate } from '$app/navigation';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import GlobalModal, { showModal } from '$lib/components/global-modal.svelte';
 	import Icon from '$lib/components/icon.svelte';
 	import Menu from '$lib/components/menu.svelte';
@@ -149,14 +149,7 @@
 		};
 	});
 
-	// Close the mobile drawer when a menu item triggers client-side navigation.
-	// The toggle checkbox lives in the layout (survives soft navigation), so
-	// without this the drawer + overlay stay open on the target page and block
-	// all clicks until a manual reload.
 	onNavigate(() => {
-		const drawerToggle = document.getElementById('my-drawer-2') as HTMLInputElement | null;
-		if (drawerToggle) drawerToggle.checked = false;
-
 		// The navbar survives soft navigation. Blur the focused dropdown trigger
 		// so a class/settings menu cannot remain open over the next page.
 		(document.activeElement as HTMLElement | null)?.blur();
@@ -306,7 +299,47 @@
 		'/cetak'
 	];
 
-	let kodeKegiatanOpen = $state(true);
+	let scrollTopVisible = $state(false);
+	const panels = [
+		{ id: 'tasks', icon: 'check', label: 'Daftar Tugas' },
+		{ id: 'favorites', icon: 'star', label: 'Menu Favorit' },
+		{ id: 'codes', icon: 'calendar', label: 'Kode Kegiatan' }
+	] as const;
+	const hasCodes = $derived(isJadwalPage && !!page.data.daftarKodeMapel);
+	let activePanel = $state<(typeof panels)[number]['id'] | null>(null);
+	const panelKey = 'rapkumer:right-panel';
+	onMount(() => {
+		const saved = document.documentElement.dataset.initialPanel;
+		activePanel = panels.find(({ id }) => id === saved && (id !== 'codes' || hasCodes))?.id ?? null;
+		delete document.documentElement.dataset.initialPanel;
+	});
+
+	function setPanel(panel: (typeof panels)[number]['id'] | null) {
+		activePanel = panel;
+		try {
+			if (panel) localStorage.setItem(panelKey, panel);
+			else localStorage.removeItem(panelKey);
+		} catch {
+			// Keep the drawer usable without persistent storage.
+		}
+	}
+
+	function closePanel() {
+		document.getElementById(`panel-trigger-${activePanel}`)?.focus();
+		setPanel(null);
+	}
+	$effect(() => {
+		if (!hasCodes || !$jadwalIsEditing) return;
+		// Auto-opening the schedule reference must not overwrite the user's preference.
+		const previous = untrack(() => activePanel);
+		activePanel = 'codes';
+		return () => {
+			if (activePanel === 'codes') activePanel = previous;
+		};
+	});
+	$effect(() => {
+		if (!hasCodes && activePanel === 'codes') activePanel = null;
+	});
 	const isReadonlyPage = $derived(
 		readonlyRoutes.some((r) => page.url.pathname === r || page.url.pathname.startsWith(r + '/'))
 	);
@@ -405,6 +438,8 @@
 					theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 				}
 				document.documentElement.setAttribute('data-theme', theme);
+				var panel = localStorage.getItem('rapkumer:right-panel');
+				if (panel) document.documentElement.dataset.initialPanel = panel;
 			} catch (e) {
 				console.error('failed initialize dark mode:', e);
 			}
@@ -428,106 +463,139 @@
 		{@render children()}
 	</div>
 {:else}
-	<main class="drawer lg:drawer-open">
-		<input id="my-drawer-2" type="checkbox" class="drawer-toggle" />
-		<div class="drawer-content flex min-h-dvh flex-col">
-			<Navbar {stopServer} {stoppingServer} {logout} {loggingOut} />
-
-			<div
-				class="bg-base-300 dark:bg-base-200 dark:border-base-200 border-base-300 flex flex-1 flex-col border lg:mr-2 lg:mb-2 lg:rounded-xl"
+	<div class="bg-base-100 flex h-dvh flex-col overflow-hidden">
+		<Navbar {stopServer} {stoppingServer} {logout} {loggingOut} />
+		<div class="relative flex min-h-0 flex-1">
+			<nav
+				id="left-panel"
+				aria-label="Navigasi"
+				class="hidden w-68 shrink-0 overflow-y-auto lg:block"
 			>
-				<div
-					data-scroll-container
-					class="max-h-[calc(100dvh-4.2rem)] min-h-[calc(100dvh-4.2rem)] max-w-none overflow-y-auto overscroll-contain md:max-h-[calc(100dvh-4.6rem)] md:min-h-[calc(100dvh-4.6rem)]"
-				>
-					<div
-						class={isPesanPage
-							? 'm-4 flex flex-row pb-0 xl:gap-4'
-							: 'm-4 flex flex-row pb-20 md:pb-0 xl:gap-4'}
-					>
-						<div class="w-full max-w-7xl min-w-0 flex-1">
-							<ScrollToTop />
-							<FavoriteMenusFab />
-							<div class={disableInteraction ? 'is-readonly' : ''}>
-								{@render children()}
-							</div>
-						</div>
-						<div class="sticky top-4 self-start">
-							{#if isJadwalPage && page.data.daftarKodeMapel}
-								<div class="hidden xl:block">
-									<div class="card bg-base-100 rounded-box mb-4 max-w-70 min-w-70 shadow-md">
-										<div class="p-4">
-											<div class="flex flex-row items-center gap-2">
-												<h2 class="text-sm font-bold">Kode Kegiatan</h2>
-												<div class="flex-1"></div>
-												<div class="join">
-													<button
-														type="button"
-														class="btn btn-sm join-item px-2 shadow-none"
-														onclick={() => (kodeKegiatanOpen = !kodeKegiatanOpen)}
-														title={kodeKegiatanOpen ? 'Tutup daftar kode' : 'Buka daftar kode'}
-													>
-														<Icon name={kodeKegiatanOpen ? 'up' : 'down'} />
-													</button>
-												</div>
-											</div>
-										</div>
-										{#if kodeKegiatanOpen}
-											<div class="p-4 pt-0">
-												<KodeKegiatan
-													kodeMapelPerKelas={(page.data.kodeMapelPerKelas as Array<{
-														kelasId: number;
-														namaKelas: string;
-														kodeMapel: string[];
-													}>) ?? []}
-													kodeTambahan={['UPB', 'IST', 'PLG']}
-													kodeKokurikuler={(page.data.daftarKodeKokurikuler as string[]) ?? []}
-													kegiatanCustom={(page.data.kegiatanCustom as Array<{
-														kode: string;
-														nama: string;
-														durasi: number | null;
-													}>) ?? []}
-													canManage={jadwalCanManage && $jadwalIsEditing}
-													onHapusKegiatan={handleHapusKegiatan}
-													onEditKegiatan={openEditKegiatan}
-												/>
-											</div>
-										{/if}
-									</div>
-								</div>
-							{/if}
-							<Task variant="sidebar" />
-							<FavoriteMenusSidebar />
-						</div>
+				<div class="menu h-full w-full flex-nowrap p-4 lg:pt-0">
+					<Menu expanded={menuExpanded} />
+
+					<div class="mt-4 flex shrink-0 flex-col gap-3">
+						<a href="/pengaturan" class="flex items-center gap-2">
+							<Icon name="gear" />
+							<h2 class="font-bold">Pengaturan</h2>
+						</a>
 					</div>
 				</div>
+			</nav>
+			<div class="relative min-w-0 flex-1 lg:mx-2 lg:mb-2">
+				<main
+					data-scroll-container
+					class="bg-base-200 h-full overflow-auto overscroll-contain p-4 lg:rounded-lg lg:p-6"
+				>
+					<ScrollToTop bind:isVisible={scrollTopVisible} />
+					<div
+						data-page-content
+						class:is-readonly={disableInteraction}
+						class={isPesanPage ? 'lg:h-full lg:[&>div:first-of-type]:h-full' : 'pb-20 lg:pb-0'}
+					>
+						{@render children()}
+					</div>
+				</main>
+				<div
+					aria-hidden="true"
+					class="pointer-events-none absolute inset-0 z-20 hidden rounded-lg inset-shadow-sm lg:block"
+				></div>
 			</div>
-		</div>
-		<div class="drawer-side">
-			<label for="my-drawer-2" aria-label="close sidebar" class="drawer-overlay"></label>
-			<ul class="menu bg-base-100 text-base-content min-h-full w-70 p-4">
-				<div class="mt-16 flex items-center gap-2 pb-4 lg:mt-1">
-					{#if data.meta?.logoUrl}
-						<img class="h-8 rounded" src={data.meta.logoUrl} alt="Brand logo" />
+			<aside aria-label="Info kelas" class="hidden shrink-0 lg:flex">
+				<div id="right-panel" class="w-74 px-2 pb-2" class:hidden={!activePanel}>
+					{#if hasCodes}
+						<div
+							data-panel="codes"
+							class:hidden={activePanel !== 'codes'}
+							class="card bg-base-100 rounded-box max-h-full w-70 overflow-y-auto shadow-md"
+						>
+							<div class="p-4">
+								<div class="flex flex-row items-center gap-2">
+									<h2 class="text-sm font-bold">Kode Kegiatan</h2>
+									<div class="flex-1"></div>
+									<div class="join">
+										<button
+											type="button"
+											class="btn btn-sm join-item px-2 shadow-none"
+											onclick={closePanel}
+											title="Tutup daftar kode"
+										>
+											<Icon name="close" />
+										</button>
+									</div>
+								</div>
+							</div>
+							<div class="p-4 pt-0">
+								<KodeKegiatan
+									kodeMapelPerKelas={(page.data.kodeMapelPerKelas as Array<{
+										kelasId: number;
+										namaKelas: string;
+										kodeMapel: string[];
+									}>) ?? []}
+									kodeTambahan={['UPB', 'IST', 'PLG']}
+									kodeKokurikuler={(page.data.daftarKodeKokurikuler as string[]) ?? []}
+									kegiatanCustom={(page.data.kegiatanCustom as Array<{
+										kode: string;
+										nama: string;
+										durasi: number | null;
+									}>) ?? []}
+									canManage={jadwalCanManage && $jadwalIsEditing}
+									onHapusKegiatan={handleHapusKegiatan}
+									onEditKegiatan={openEditKegiatan}
+								/>
+							</div>
+						</div>
 					{/if}
-					<a href="/"><h2 class="mb-2 text-xl font-bold">Dashboard</h2></a>
+					<div
+						data-panel="tasks"
+						class:hidden={activePanel !== 'tasks'}
+						class="bg-base-100 h-full rounded-lg p-2 border border-base-300 dark:bg-base-200 dark:inset-shadow-sm dark:border-none"
+					>
+						<Task variant="sidebar" />
+					</div>
+					<div
+						data-panel="favorites"
+						class:hidden={activePanel !== 'favorites'}
+						class="bg-base-100 h-full rounded-lg p-2 border border-base-300 dark:bg-base-200 dark:inset-shadow-sm dark:border-none"
+					>
+						<FavoriteMenusSidebar />
+					</div>
 				</div>
-
-				<Menu expanded={menuExpanded} />
-
-				<div class="mt-4 flex flex-col gap-3">
-					<a href="/pengaturan" class="flex items-center gap-2">
-						<Icon name="gear" />
-						<h2 class="font-bold">Pengaturan</h2>
-					</a>
-					<a href="/tentang" class="flex items-center gap-2">
+				<div class="flex flex-col gap-3 px-2">
+					{#each panels as panel (panel.id)}
+						{#if panel.id !== 'codes' || hasCodes}
+							<button
+								type="button"
+								class="btn btn-circle tooltip tooltip-left text-xl shadow-none"
+								class:btn-ghost={activePanel !== panel.id}
+								class:btn-primary={activePanel === panel.id}
+								data-tip={panel.label}
+								aria-label={panel.label}
+								id="panel-trigger-{panel.id}"
+								aria-expanded={activePanel === panel.id}
+								aria-controls="right-panel"
+								onclick={() => setPanel(activePanel === panel.id ? null : panel.id)}
+							>
+								<Icon name={panel.icon} />
+							</button>
+						{/if}
+					{/each}
+					<a
+						href="/tentang"
+						class="btn btn-circle tooltip tooltip-left mt-auto mb-2 text-xl shadow-none"
+						class:btn-ghost={page.url.pathname !== '/tentang'}
+						class:btn-primary={page.url.pathname === '/tentang'}
+						aria-current={page.url.pathname === '/tentang' ? 'page' : undefined}
+						aria-label="Tentang Aplikasi"
+						data-tip="Tentang Aplikasi"
+					>
 						<Icon name="info" />
-						<h2 class="font-bold">Tentang Aplikasi</h2>
 					</a>
 				</div>
-			</ul>
+			</aside>
 		</div>
-	</main>
+		<FavoriteMenusFab {scrollTopVisible} />
+	</div>
 
 	<MobileDock {menuExpanded} />
 {/if}
@@ -555,6 +623,23 @@
 {/if}
 
 <style>
+	/* Match the saved panel before hydration, including only available panels. */
+	:global(html[data-initial-panel='tasks']) #right-panel,
+	:global(html[data-initial-panel='favorites']) #right-panel,
+	:global(html[data-initial-panel='codes']) #right-panel:has([data-panel='codes']),
+	:global(html[data-initial-panel='tasks']) [data-panel='tasks'],
+	:global(html[data-initial-panel='favorites']) [data-panel='favorites'] {
+		display: block;
+	}
+	:global(html[data-initial-panel='codes']) [data-panel='codes'] {
+		display: flex;
+	}
+	:global(html[data-initial-panel='tasks']) :global(#panel-trigger-tasks),
+	:global(html[data-initial-panel='favorites']) :global(#panel-trigger-favorites),
+	:global(html[data-initial-panel='codes']) :global(#panel-trigger-codes) {
+		background-color: var(--color-primary);
+		color: var(--color-primary-content);
+	}
 	:global(
 		.is-readonly :is(button, input, select, textarea, a, [role='button']):not(.pointer-events-auto)
 	) {

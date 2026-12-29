@@ -33,7 +33,9 @@
 	}
 </script>
 
-<div class="stats stats-vertical lg:stats-horizontal rounded-box bg-base-100 w-full shadow-md">
+<div
+	class="stats stats-vertical rounded-box bg-base-100 w-full shadow-md @2xl:grid-flow-col @2xl:[&>.stat]:border-b-0"
+>
 	<div class="stat">
 		<div class="stat-figure text-primary">
 			<span class="text-3xl">

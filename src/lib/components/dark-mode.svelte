@@ -59,21 +59,38 @@
 </script>
 
 <label
-	class="btn btn-ghost btn-circle swap swap-rotate shadow-none"
+	class="btn btn-ghost btn-circle relative shadow-none"
 	title={isDark ? 'Mode terang' : 'Mode gelap'}
 	aria-label="Ganti tema warna"
 >
 	<input
 		type="checkbox"
-		class="theme-controller"
+		class="absolute inset-0 size-full cursor-pointer opacity-0"
+		aria-label="Ganti tema warna"
 		value={DARK_THEME}
 		bind:checked={isDark}
 		on:change={handleToggle}
 	/>
-	<span class="swap-on text-xl">
+	<span class="sun absolute text-xl">
 		<Icon name="sun" />
 	</span>
-	<span class="swap-off text-xl">
+	<span class="moon absolute text-xl">
 		<Icon name="moon" />
 	</span>
 </label>
+
+<style>
+	span {
+		transition:
+			opacity 0.2s,
+			rotate 0.2s;
+	}
+	:global(html:not([data-theme='dark'])) .sun,
+	:global(html[data-theme='dark']) .moon {
+		opacity: 0;
+		rotate: 45deg;
+	}
+	label:has(:focus-visible) {
+		outline: 2px solid currentColor;
+	}
+</style>

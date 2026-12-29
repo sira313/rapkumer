@@ -210,7 +210,7 @@
 	{/if}
 {/snippet}
 
-<div class="flex-1">
+<div class="flex-1 lg:flex lg:min-h-0 lg:flex-col">
 	{#if showToolbar}
 		<div class="mb-3 flex gap-1">
 			<label class="input bg-base-200 dark:bg-base-300 rounded-box dark:border-none">
@@ -227,9 +227,7 @@
 			</label>
 		</div>
 	{/if}
-	<div
-		class="lg:bg-base-200 lg:rounded-box lg:max-h-[calc(100vh-13.5rem)] lg:overflow-y-auto lg:shadow-inner"
-	>
+	<div class="lg:bg-base-200 lg:rounded-box lg:overflow-y-auto lg:shadow-inner">
 		{#each menuItems as menu (menu.path ?? menu.title)}
 			{@render menu_item(menu)}
 		{:else}

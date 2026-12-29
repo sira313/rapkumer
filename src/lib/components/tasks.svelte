@@ -15,17 +15,11 @@
 
 	let { variant = 'sidebar' }: { variant?: 'sidebar' | 'modal' } = $props();
 
-	const wrapperClass = $derived(
-		variant === 'sidebar'
-			? 'card bg-base-100 mb-4 min-w-70 max-w-70 shadow-md rounded-box'
-			: 'card bg-base-100 shadow-md w-full'
-	);
-
 	const isSidebar = $derived(variant === 'sidebar');
 
 	const listContainerClass = $derived(
 		variant === 'sidebar'
-			? 'flex flex-col max-h-60 min-h-60 overflow-y-auto'
+			? 'flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain'
 			: 'flex flex-col max-h-[60vh] overflow-y-auto'
 	);
 
@@ -45,7 +39,6 @@
 	let isProcessing = $state(false);
 	let errorMessage = $state('');
 	let previousKelasId = $state<number | null>(null);
-	let sidebarOpen = $state(true);
 	let activeListRef = $state<{ focusInput: () => Promise<void> | void } | null>(null);
 
 	const showInitialSpinner = $derived(isLoading && !hasLoaded);
@@ -264,7 +257,11 @@
 				</div>
 			{/if}
 		{/if}
-		<div class="m-2 mt-auto">
+		<div
+			class={isSidebar
+				? 'mt-auto max-h-1/2 shrink-0 overflow-y-auto overscroll-contain [&_.collapse-content]:min-h-0 [&_.collapse-content]:overflow-clip'
+				: 'm-2 mt-auto'}
+		>
 			<TaskCompletedList
 				tasks={completedTasks}
 				{isProcessing}
@@ -278,95 +275,83 @@
 {/snippet}
 
 {#if isSidebar}
-	<div class="hidden xl:block">
-		<div class={wrapperClass}>
-			<div class="p-4">
-				<div class="flex flex-row items-center gap-2">
-					<h2 class="text-sm font-bold">Daftar tugas</h2>
-					{#if showInitialSpinner}
-						<span class="loading loading-spinner loading-xs text-primary" aria-hidden="true"></span>
-					{/if}
-					<div class="flex-1"></div>
-					<div class="join">
-						<button
-							type="button"
-							class="btn btn-sm join-item btn-soft {isAdding ? 'btn-error' : ''} shadow-none"
-							onclick={(e) => {
-								e.stopPropagation();
-								toggleAddTask();
-							}}
-							title={isAdding ? 'Batalkan tambah tugas' : 'Tambah tugas'}
-							disabled={isProcessing || !canManageTasks}
-							aria-disabled={isProcessing || !canManageTasks}
+	<section class="flex h-full flex-col">
+		<div class="border-base-300 shrink-0 border-b px-2 py-3">
+			<div class="flex flex-row items-center gap-2">
+				<h2 class="text-sm font-bold">Daftar tugas</h2>
+				{#if showInitialSpinner}
+					<span class="loading loading-spinner loading-xs text-primary" aria-hidden="true"></span>
+				{/if}
+				<div class="flex-1"></div>
+				<div class="join">
+					<button
+						type="button"
+						class="btn btn-sm join-item btn-soft {isAdding
+							? 'btn-neutral'
+							: 'btn-primary'} shadow-none"
+						onclick={(e) => {
+							e.stopPropagation();
+							toggleAddTask();
+						}}
+						title={isAdding ? 'Batalkan tambah tugas' : 'Tambah tugas'}
+						disabled={isProcessing || !canManageTasks}
+						aria-disabled={isProcessing || !canManageTasks}
+					>
+						<Icon name={isAdding ? 'close' : 'plus'} />
+					</button>
+					<div class="dropdown dropdown-end">
+						<div
+							tabindex="0"
+							role="button"
+							title="Tombol hapus"
+							class="join-item btn btn-sm btn-soft btn-error shadow-none"
 						>
-							<Icon name={isAdding ? 'close' : 'plus'} />
-						</button>
-						<div class="dropdown dropdown-end">
-							<div
-								tabindex="0"
-								role="button"
-								title="Tombol hapus"
-								class="join-item btn btn-sm shadow-none"
-							>
-								<Icon name="del" class="text-error" />
-								<Icon name="collapse-all" class="text-error" />
-							</div>
-							<ul
-								class="border-base-300 menu dropdown-content bg-base-100 rounded-box z-1 mt-2 w-43 border p-2 shadow-md"
-							>
-								<li>
-									<button
-										type="button"
-										class="btn btn-ghost btn-sm justify-start"
-										onclick={(e) => {
-											e.stopPropagation();
-											clearCompleted();
-										}}
-										disabled={!hasCompletedTasks || isProcessing || !canManageTasks}
-									>
-										Hapus tugas selesai
-									</button>
-								</li>
-								<li>
-									<button
-										type="button"
-										class="btn btn-ghost btn-sm text-error justify-start"
-										onclick={(e) => {
-											e.stopPropagation();
-											clearAll();
-										}}
-										disabled={!hasAnyTasks || isProcessing || !canManageTasks}
-									>
-										Hapus semua tugas
-									</button>
-								</li>
-							</ul>
+							<Icon name="del" />
+							<Icon name="collapse-all" />
 						</div>
-						<button
-							type="button"
-							class="btn btn-sm join-item px-2 shadow-none"
-							onclick={() => (sidebarOpen = !sidebarOpen)}
-							title={sidebarOpen ? 'Tutup daftar tugas' : 'Buka daftar tugas'}
+						<ul
+							class="border-base-300 menu dropdown-content bg-base-100 rounded-box z-1 mt-2 w-43 border p-2 shadow-md"
 						>
-							<Icon name={sidebarOpen ? 'up' : 'down'} />
-						</button>
+							<li>
+								<button
+									type="button"
+									class="btn btn-ghost btn-sm justify-start"
+									onclick={(e) => {
+										e.stopPropagation();
+										clearCompleted();
+									}}
+									disabled={!hasCompletedTasks || isProcessing || !canManageTasks}
+								>
+									Hapus tugas selesai
+								</button>
+							</li>
+							<li>
+								<button
+									type="button"
+									class="btn btn-ghost btn-sm text-error justify-start"
+									onclick={(e) => {
+										e.stopPropagation();
+										clearAll();
+									}}
+									disabled={!hasAnyTasks || isProcessing || !canManageTasks}
+								>
+									Hapus semua tugas
+								</button>
+							</li>
+						</ul>
 					</div>
 				</div>
-				{#if kelasLabel}
-					<p class="text-base-content/60 truncate text-xs" title={kelasLabel}>
-						Kelas aktif: {kelasLabel.slice(0, 15)}{kelasLabel.length > 15 ? '…' : ''}
-					</p>
-				{/if}
 			</div>
-			{#if sidebarOpen}
-				<div class="p-0">
-					{@render taskList()}
-				</div>
+			{#if kelasLabel}
+				<p class="text-base-content/60 truncate text-xs" title={kelasLabel}>
+					Kelas aktif: {kelasLabel.slice(0, 15)}{kelasLabel.length > 15 ? '…' : ''}
+				</p>
 			{/if}
 		</div>
-	</div>
+		{@render taskList()}
+	</section>
 {:else}
-	<div class={wrapperClass}>
+	<div class="card bg-base-100 w-full shadow-md">
 		<TaskHeader
 			{isAdding}
 			{isProcessing}

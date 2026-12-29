@@ -3,7 +3,6 @@
 	import { page } from '$app/state';
 	import DarkMode from '$lib/components/dark-mode.svelte';
 	import Icon from '$lib/components/icon.svelte';
-	import TasksModal from '$lib/components/modal-tasks.svelte';
 	import { toast } from '$lib/components/toast.svelte';
 	import { showModal } from '$lib/components/global-modal.svelte';
 	import { favoritesStore } from '$lib/stores/favorites.svelte';
@@ -32,7 +31,6 @@
 		loggingOut = false
 	}: NavbarProps = $props();
 
-	let tasksModalRef: { open: () => void } | null = null;
 	let kelasDropdown: HTMLDivElement | null = null;
 	let kelasDropdownOpen = $state(false);
 	const daftarKelas = $derived(page.data.daftarKelas ?? []);
@@ -243,18 +241,16 @@
 
 <svelte:window onpointerdowncapture={tutupDropdownSaatKlikDiLuar} />
 
-<div class="navbar bg-base-100 border-base-200 sticky top-0 z-50">
-	<div class="hidden flex-none lg:hidden">
-		<label for="my-drawer-2" class="btn btn-square btn-ghost drawer-button">
-			<span class="text-lg">
-				<Icon name="menu-drawer" />
-			</span>
-		</label>
-	</div>
-
+<header class="navbar bg-base-100 relative z-50 shrink-0 lg:px-2">
+	<a href="/" class="hidden w-68 shrink-0 items-center gap-2 pl-2 text-lg font-bold lg:flex">
+		{#if page.data.meta?.logoUrl}
+			<img class="h-8 rounded" src={page.data.meta.logoUrl} alt="" />
+		{/if}
+		Dashboard
+	</a>
 	{#if currentTitle && page.url.pathname !== '/'}
 		<button
-			class="btn btn-ghost btn-circle shadow-none"
+			class="btn btn-ghost btn-circle w-10 shrink-0 shadow-none"
 			title={isFavorited ? 'Hapus dari favorit' : 'Tambah ke favorit'}
 			onclick={toggleFavorite}
 			disabled={loadingFav}
@@ -264,21 +260,9 @@
 			</span>
 		</button>
 	{/if}
-	<span class="mx-2 flex-1 truncate px-2 text-lg font-bold">{currentTitle}</span>
+	<span class="min-w-0 truncate pl-2 text-left text-lg font-bold lg:pl-0">{currentTitle}</span>
 	<div class="ml-auto flex-none">
 		<ul class="flex items-center px-1">
-			<!-- tasks modal for mobile -->
-			<li>
-				<button
-					class="btn btn-ghost btn-circle shadow-none xl:hidden"
-					aria-label="Daftar Tugas"
-					title="Daftar Tugas"
-					onclick={() => tasksModalRef?.open()}
-				>
-					<Icon name="check" class="text-lg" />
-				</button>
-			</li>
-
 			<!-- Dark Mode -->
 			<li>
 				<DarkMode />
@@ -449,7 +433,4 @@
 			</li>
 		</ul>
 	</div>
-</div>
-
-<!-- Tempel instance modal di bawah navbar dan bind ref -->
-<TasksModal bind:this={tasksModalRef} />
+</header>

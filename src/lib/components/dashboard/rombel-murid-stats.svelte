@@ -11,7 +11,9 @@
 	const rombelBadges = $derived.by(() => rombel.perFase);
 </script>
 
-<div class="stats stats-vertical lg:stats-horizontal bg-base-100 rounded-box w-full shadow-md">
+<div
+	class="stats stats-vertical bg-base-100 rounded-box w-full shadow-md @xl:grid-flow-col @xl:[&>.stat]:border-b-0"
+>
 	<div class="stat justify-center">
 		<div class="stat-figure">
 			<span class="text-accent text-3xl">
