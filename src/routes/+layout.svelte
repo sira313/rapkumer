@@ -530,7 +530,7 @@
 				aria-label="Navigasi"
 				class="hidden w-68 shrink-0 overflow-y-auto lg:block"
 			>
-				<div class="menu h-full w-full flex-nowrap p-4 lg:pt-0">
+				<div class="menu h-full w-full flex-nowrap p-4 lg:pt-1">
 					<Menu expanded={menuExpanded} />
 
 					<div class="mt-4 flex shrink-0 flex-col gap-3">

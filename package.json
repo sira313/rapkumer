@@ -64,6 +64,7 @@
 		"yaml": "^2.9.0"
 	},
 	"dependencies": {
+		"@floating-ui/dom": "^1.8.1",
 		"@libsql/client": "^0.17.4",
 		"drizzle-orm": "^0.45.2",
 		"exceljs": "^4.4.0",

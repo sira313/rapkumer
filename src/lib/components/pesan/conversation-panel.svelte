@@ -1,15 +1,23 @@
 <script lang="ts">
 	/* eslint-disable @typescript-eslint/no-explicit-any */
-	/* eslint-disable svelte/no-navigation-without-resolve */
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { enhance } from '$app/forms';
 	import { browser } from '$app/environment';
-	import { tick } from 'svelte';
 	import { onMount } from 'svelte';
-	import Icon from '$lib/components/icon.svelte';
+	import { tick } from 'svelte';
 	import { showModal } from '$lib/components/global-modal.svelte';
+	import LinkModal from '$lib/components/pesan/link-modal.svelte';
+	import MessageComposer from '$lib/components/pesan/message-composer.svelte';
+	import ConversationList from '$lib/components/pesan/conversation-list.svelte';
+	import MessageContextMenu from '$lib/components/pesan/message-context-menu.svelte';
+	import ConversationHeader from '$lib/components/pesan/conversation-header.svelte';
+	import MessageList from '$lib/components/pesan/message-list.svelte';
 	import { updateMessageNotifications } from '$lib/stores/message-notifications.svelte';
+	import {
+		composerToMarkdown,
+		markdownToComposerHtml,
+		renderMarkdown
+	} from '$lib/components/pesan/message-format';
 
 	let {
 		users = [],
@@ -41,6 +49,10 @@
 	let floatingDateTimer: ReturnType<typeof setTimeout> | undefined;
 	let selectingConversations = $state(false);
 	let selectedConversationIds = $state<number[]>([]);
+	let formatSelection: Range | null = null;
+	let lastComposerSelection: Range | null = null;
+	let pendingLinkText = '';
+	let pendingLinkDraft = '';
 
 	const selectedUser = $derived(users.find((user) => user.id === selectedId) ?? null);
 	const selectedMessages = $derived(
@@ -72,7 +84,11 @@
 	onMount(() => {
 		const handleOutsideComposerPointer = (event: PointerEvent) => {
 			const target = event.target instanceof Element ? event.target : null;
-			if (target?.closest('[data-conversation-composer]')) return;
+			if (
+				target?.closest('[data-conversation-composer]') ||
+				target?.closest('[aria-label="Menu teks"]')
+			)
+				return;
 		};
 		document.addEventListener('pointerdown', handleOutsideComposerPointer, true);
 		const handleMobileBack = (event: Event) => {
@@ -97,11 +113,14 @@
 			sessionStorage.removeItem(selectedConversationKey);
 		}
 		hydrated = true;
-		if (!initialId || !users.some((user) => user.id === initialId)) return;
+		// Restoring the last conversation after a reload must not mark its unread
+		// messages as read. That should happen only after an explicit open action
+		// or when a notification asks to open a conversation.
+		if (!requestedId || !users.some((user) => user.id === requestedId)) return;
 		void fetch('/api/pesan/mark-read', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ userId: initialId })
+			body: JSON.stringify({ userId: requestedId })
 		})
 			.then(() => invalidate('app:pesan'))
 			.catch(() => undefined);
@@ -167,9 +186,134 @@
 			composerElement?.focus();
 		}, 0);
 	}
-	function sesuaikanTinggiComposer(event: Event) {
-		const element = event.currentTarget as HTMLElement;
-		draft = element.innerText.replace(/\u00a0/g, '');
+	function selectionInComposer() {
+		const selection = window.getSelection();
+		if (!selection?.rangeCount || selection.isCollapsed || !composerElement) return null;
+		const range = selection.getRangeAt(0);
+		return composerElement.contains(range.commonAncestorContainer) ? range : null;
+	}
+	function posisikanToolbar(range: Range) {
+		formatSelection = range.cloneRange();
+		lastComposerSelection = range.cloneRange();
+	}
+	function perbaruiToolbarFormat() {
+		const range = selectionInComposer();
+		if (range) posisikanToolbar(range);
+	}
+	function terapkanFormat(command: string, value?: string) {
+		if (!formatSelection || !composerElement) return;
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(formatSelection);
+		composerElement.focus();
+		document.execCommand(command, false, value);
+		draft = composerKeMarkdown(composerElement);
+		formatSelection = null;
+		sesuaikanTinggiComposer(composerElement);
+	}
+	function tanganiPaste(event: ClipboardEvent) {
+		event.preventDefault();
+		const text = event.clipboardData?.getData('text/plain') ?? '';
+		if (!text || !composerElement) return;
+		document.execCommand('insertText', false, text);
+		sesuaikanTinggiComposer(composerElement);
+	}
+	function tanganiBeforeInput(event: InputEvent) {
+		if (
+			(event.inputType !== 'insertParagraph' && event.inputType !== 'insertLineBreak') ||
+			!composerElement
+		)
+			return;
+		event.preventDefault();
+		buatBarisBaruComposer();
+	}
+	function buatBarisBaruComposer() {
+		if (!composerElement) return;
+		const selection = window.getSelection();
+		if (!selection?.rangeCount) return;
+		const range = selection.getRangeAt(0);
+		range.deleteContents();
+		const breakElement = document.createElement('br');
+		range.insertNode(breakElement);
+		range.setStartAfter(breakElement);
+		range.collapse(true);
+		selection.removeAllRanges();
+		selection.addRange(range);
+		sesuaikanTinggiComposer(composerElement);
+	}
+	function tanganiKeydownComposer(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || event.isComposing) return;
+		// Mobile keyboards can skip beforeinput and emit only keydown.
+		if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) {
+			event.preventDefault();
+			buatBarisBaruComposer();
+			return;
+		}
+		kirimDenganEnter(event);
+	}
+	function formatDariMenu(command: string, value?: string) {
+		terapkanFormat(command, value);
+		contextMenu = null;
+	}
+	function sisipkanLink() {
+		const range = selectionInComposer();
+		if (range) posisikanToolbar(range);
+		pendingLinkText = (range ?? formatSelection ?? lastComposerSelection)?.toString() ?? '';
+		pendingLinkDraft = draft;
+		showModal({
+			title: 'Sisipkan tautan',
+			body: LinkModal,
+			bodyProps: {
+				onApply: (url: string) => {
+					if (!composerElement || !pendingLinkText) return;
+					const source = pendingLinkDraft || draft;
+					const index = source.indexOf(pendingLinkText);
+					if (index < 0) return;
+					const linked = `[${pendingLinkText}](${url})`;
+					draft = `${source.slice(0, index)}${linked}${source.slice(index + pendingLinkText.length)}`;
+					composerElement.innerHTML = markdownToComposerHtml(draft);
+					formatSelection = null;
+					lastComposerSelection = null;
+					pendingLinkText = '';
+					pendingLinkDraft = '';
+				}
+			}
+		});
+	}
+	function kutipTeksTerpilih() {
+		if (!formatSelection || !composerElement) return;
+		const text = formatSelection.toString().trim();
+		if (!text) return;
+		const beforeRange = document.createRange();
+		beforeRange.selectNodeContents(composerElement);
+		beforeRange.setEnd(formatSelection.startContainer, formatSelection.startOffset);
+		const afterRange = document.createRange();
+		afterRange.selectNodeContents(composerElement);
+		afterRange.setStart(formatSelection.endContainer, formatSelection.endOffset);
+		const before = beforeRange.toString();
+		const after = afterRange.toString();
+		const prefix = before && !/[\r\n]$/.test(before) ? '\n\n' : '';
+		const suffix = after && !/^[\r\n]/.test(after) ? '\n\n' : '';
+		const selection = window.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(formatSelection);
+		composerElement.focus();
+		document.execCommand(
+			'insertText',
+			false,
+			`${prefix}${text
+				.split('\n')
+				.map((line) => `> ${line}`)
+				.join('\n')}${suffix}`
+		);
+		sesuaikanTinggiComposer(composerElement);
+		formatSelection = null;
+	}
+	/* Kept as a local alias during the refactor so existing event handlers remain readable. */
+	const composerKeMarkdown = composerToMarkdown;
+	function sesuaikanTinggiComposer(event: Event | HTMLElement) {
+		const element = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement);
+		draft = composerKeMarkdown(element);
 		element.style.height = 'auto';
 		element.style.height = `${Math.min(element.scrollHeight, 120)}px`;
 		element.style.overflowY = element.scrollHeight > 120 ? 'auto' : 'hidden';
@@ -178,7 +322,6 @@
 	function resetTinggiComposer() {
 		if (!composerElement) return;
 		// The composer is intentionally contenteditable; clear its browser-managed text node.
-		// eslint-disable-next-line svelte/no-dom-manipulating
 		composerElement.innerHTML = '';
 		composerElement.style.height = 'auto';
 		composerElement.style.height = `${composerElement.offsetHeight}px`;
@@ -231,47 +374,6 @@
 		});
 	}
 
-	function parts(message: any) {
-		const quote = message.replyToId
-			? messages.find((item) => item.id === message.replyToId)?.isi
-			: null;
-		return { quote, text: message.isi };
-	}
-	function renderMarkdown(value: string) {
-		const escaped = value
-			.replaceAll('&', '&amp;')
-			.replaceAll('<', '&lt;')
-			.replaceAll('>', '&gt;')
-			.replaceAll('"', '&quot;')
-			.replaceAll("'", '&#39;');
-		const tokens: string[] = [];
-		const tokenPrefix = '__RAPKUMER_TOKEN_';
-		const protect = (html: string) => {
-			const token = `${tokenPrefix}${tokens.length}__`;
-			tokens.push(html);
-			return token;
-		};
-		let result = escaped.replace(
-			/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g,
-			(_, label, url) =>
-				protect(
-					`<a href="${url}" target="_blank" rel="noreferrer noopener" class="link link-primary">${label}</a>`
-				)
-		);
-		result = result
-			.replace(
-				/^&gt;\s?(.*)$/g,
-				'<blockquote class="border-l-4 border-primary/60 pl-2 italic text-base-content/75">$1</blockquote>'
-			)
-			.replace(/`([^`\n]+)`/g, (_, text) =>
-				protect(`<code class="rounded bg-base-300 px-1 py-0.5 text-xs">${text}</code>`)
-			)
-			.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-			.replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
-			.replace(/\+\+([^+\n]+)\+\+/g, '<u>$1</u>')
-			.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<em>$1</em>');
-		return result.replace(/__RAPKUMER_TOKEN_(\d+)__/g, (_, index) => tokens[Number(index)]);
-	}
 	function mediaUrl(message: any) {
 		return message.mediaPath ? `/api/pesan/media/${message.mediaPath}` : '';
 	}
@@ -344,8 +446,8 @@
 		const bubble = (
 			messageElement.querySelector('.chat-bubble') ?? messageElement
 		).getBoundingClientRect();
-		const menuWidth = 112;
-		const menuHeight = 176;
+		const menuWidth = 184;
+		const menuHeight = 236;
 		const viewportX = card
 			? Math.max(card.left + 8, Math.min(bubble.left, card.right - menuWidth - 8))
 			: event.clientX;
@@ -357,6 +459,8 @@
 		contextMenu = { x, y, message };
 	}
 	function bukaMenuMobile(event: MouseEvent, message: any) {
+		const target = event.target instanceof Element ? event.target : null;
+		if (target?.closest('a')) return;
 		if (!window.matchMedia('(pointer: coarse)').matches || swipeCancelled) {
 			swipeCancelled = false;
 			return;
@@ -447,6 +551,12 @@
 		editingMessage = message;
 		draft = message.isi;
 		fokusInputPesan();
+		requestAnimationFrame(() => {
+			if (!composerElement) return;
+			composerElement.innerHTML = markdownToComposerHtml(message.isi);
+			sesuaikanTinggiComposer(composerElement);
+			composerElement.focus();
+		});
 	}
 	function forward(message: any) {
 		contextMenu = null;
@@ -468,69 +578,16 @@
 	class:hidden={!hydrated}
 	class="relative h-full min-h-0 flex-col"
 >
-	<header
-		class="border-base-300 sticky top-0 flex w-full shrink-0 items-center gap-2 border-b bg-base-100 p-2 lg:px-0 lg:pt-0 dark:border-none dark:bg-base-200"
-	>
-		{#if selectedUser}
-			<button
-				type="button"
-				class="btn btn-ghost btn-square btn-sm tooltip relative z-[60] shadow-none"
-				data-tip="Kembali"
-				aria-label="Kembali ke daftar pesan"
-				onclick={kembali}
-			>
-				<Icon name="left" />
-			</button>
-			<div class="avatar indicator">
-				<span
-					class="indicator-item status status-success -translate-x-1"
-					class:hidden={!selectedUser.online}
-				></span>
-				<div class="w-9 rounded-full bg-base-300">
-					{#if selectedUser.fotoUrl}<img src={selectedUser.fotoUrl} alt="" />{:else}<Icon
-							name="user"
-							class="m-2 text-xl"
-						/>{/if}
-				</div>
-			</div>
-			<div class="min-w-0 flex-1">
-				<h2 class="truncate text-sm font-bold">
-					{selectedUser.namaLengkap || selectedUser.username}
-				</h2>
-				<p class="text-base-content/60 text-xs">Pesan</p>
-			</div>
-		{:else}
-			<div class="flex items-center gap-2 whitespace-nowrap">
-				<button
-					type="button"
-					class="btn btn-ghost btn-square btn-sm"
-					onclick={toggleConversationPicker}
-					aria-label={selectingConversations ? 'Batal memilih percakapan' : 'Pilih percakapan'}
-					><Icon
-						name={selectingConversations ? 'close' : 'message-square'}
-						class="text-xl"
-					/></button
-				>
-				<h2 class="text-sm font-bold">Daftar pesan</h2>
-			</div>
-		{/if}
-		<div class="flex-1"></div>
-		{#if !selectedUser}
-			<button
-				type="button"
-				class="btn btn-ghost btn-square btn-sm tooltip tooltip-left shadow-none"
-				data-tip={selectedConversationIds.length ? 'Hapus riwayat pesan' : 'Aktifkan notifikasi'}
-				onclick={selectedConversationIds.length
-					? hapusPercakapanTerpilih
-					: () => void Notification.requestPermission()}
-				aria-label={selectedConversationIds.length ? 'Hapus riwayat pesan' : 'Aktifkan notifikasi'}
-				><Icon
-					name={selectedConversationIds.length ? 'del' : 'bell'}
-					class={`text-xl ${selectedConversationIds.length ? 'text-error' : ''}`}
-				/></button
-			>
-		{/if}
-	</header>
+	<ConversationHeader
+		{selectedUser}
+		{selectingConversations}
+		selectedConversationCount={selectedConversationIds.length}
+		onBack={kembali}
+		onTogglePicker={toggleConversationPicker}
+		onDeleteHistory={hapusPercakapanTerpilih}
+		onRequestNotifications={() => void Notification.requestPermission()}
+	/>
+
 	{#if selectedUser && floatingDate}<div
 			class="pointer-events-none absolute top-[3.75rem] right-0 left-0 z-30 flex justify-center"
 		>
@@ -540,141 +597,69 @@
 		</div>{/if}
 
 	{#if selectedUser}
-		<div
-			bind:this={messageListElement}
-			data-conversation-message-list
-			class:brightness-75={editingMessage}
-			class="flex min-h-0 flex-1 flex-col-reverse space-y-3 overflow-y-auto bg-base-100 p-4 transition-[filter]"
-			role="presentation"
-			onclick={() => (contextMenu = null)}
-			onscroll={() => {
+		<MessageList
+			messages={selectedMessages}
+			{currentUserId}
+			bind:messageListElement
+			{messagesCanScroll}
+			{editingMessage}
+			{swipingMessageId}
+			{swipeOffset}
+			onClick={bukaMenuMobile}
+			onContextMenu={openMenu}
+			onTouchStart={mulaiGeser}
+			onTouchMove={geserBubble}
+			onTouchEnd={selesaiGeser}
+			onOpenMedia={bukaMedia}
+			onImageLoad={setThumbnailRatio}
+			onJumpQuote={jumpToQuote}
+			onScroll={() => {
 				tutupMenuSaatScroll();
 				updateFloatingDate();
 			}}
-			ontouchmove={tutupMenuSaatScroll}
-			onkeydown={() => {}}
-		>
-			{#if selectedMessages.length === 0}<div
-					class="flex h-full items-center justify-center text-center text-sm opacity-60"
-				>
-					Belum ada pesan. Mulai percakapan ini.
-				</div>{/if}
-			{#each selectedMessages as message, index (message.id)}
-				{@const messageTime = message.updatedAt ?? message.createdAt}
-				{@const nextMessage =
-					index + 1 < selectedMessages.length ? selectedMessages[index + 1] : null}
-				{@const isFirstVisualMessage =
-					!nextMessage ||
-					dateKey(nextMessage.updatedAt ?? nextMessage.createdAt) !== dateKey(messageTime)}
-				<div
-					role="button"
-					tabindex="0"
-					data-message-id={message.id}
-					data-message-date={formatChatDate(messageTime)}
-					class={message.pengirimId === currentUserId ? 'chat chat-end' : 'chat chat-start'}
-					onclick={(event) => bukaMenuMobile(event, message)}
-					onkeydown={() => {}}
-					oncontextmenu={(event) => openMenu(event, message)}
-					ontouchstart={(event) => mulaiGeser(event, message)}
-					ontouchmove={geserBubble}
-					ontouchend={() => selesaiGeser(message)}
-				>
-					<div
-						class="chat-bubble flex flex-col gap-2 p-2 transition-transform"
-						style:transform={swipingMessageId === message.id
-							? `translateX(${swipeOffset}px)`
-							: undefined}
-					>
-						{#if message.mediaPath}{#if message.mediaMime?.startsWith('image/')}<button
-									type="button"
-									class="block aspect-[3/4] w-full max-w-sm cursor-pointer overflow-hidden rounded-sm"
-									onclick={(event) => {
-										event.stopPropagation();
-										bukaMedia(message);
-									}}
-									aria-label="Buka gambar"
-									oncontextmenu={(event) => openMenu(event, message)}
-									><img
-										src={mediaUrl(message)}
-										alt={message.mediaName ?? 'Media'}
-										class="h-full w-full object-cover"
-										loading="lazy"
-										onload={setThumbnailRatio}
-									/></button
-								>{:else if message.mediaMime?.startsWith('video/')}<button
-									type="button"
-									class="block max-w-sm overflow-hidden rounded-sm"
-									onclick={(event) => {
-										event.stopPropagation();
-										bukaMedia(message);
-									}}
-									aria-label="Buka video"
-									oncontextmenu={(event) => openMenu(event, message)}
-									><video class="max-h-72 w-full" preload="metadata" muted
-										><source src={mediaUrl(message)} type={message.mediaMime} /></video
-									></button
-								>{:else}<a
-									class="rounded-sm bg-black/10 p-2 text-sm"
-									href={mediaUrl(message)}
-									target="_blank"
-									rel="noreferrer"
-									oncontextmenu={(event) => openMenu(event, message)}
-									>{message.mediaName ?? 'Buka media'}</a
-								>{/if}{/if}
-						{#if parts(message).quote}<button
-								type="button"
-								class="w-full cursor-pointer overflow-hidden rounded-sm border-l-4 border-current/40 bg-black/10 p-2 text-left text-sm opacity-80 dark:bg-black/30"
-								onclick={(event) => {
-									event.stopPropagation();
-									jumpToQuote(message.replyToId);
-								}}
-								><span
-									class="block overflow-hidden leading-5"
-									style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 2.5rem;"
-									>{parts(message).quote}</span
-								></button
-							>{/if}
-						{#if message.isi}
-							{@const textLines = message.isi.split('\n')}
-							<div class="px-2 text-left text-sm break-words">
-								{#each textLines as line, lineIndex (lineIndex)}
-									{#if lineIndex === textLines.length - 1}
-										<div class="flex min-w-0 items-end justify-between gap-2">
-											<span class="min-w-0 whitespace-pre-wrap break-words"
-												>{@html renderMarkdown(line)}</span
-											>
-											<span class="shrink-0 whitespace-nowrap text-[10px] opacity-60"
-												>{new Date(messageTime).toLocaleTimeString('id-ID', {
-													hour: '2-digit',
-													minute: '2-digit'
-												})}{message.updatedAt ? ' · edited' : ''}</span
-											>
-										</div>
-									{:else}<div class="whitespace-pre-wrap break-words">
-											{@html renderMarkdown(line)}
-										</div>{/if}
-								{/each}
-							</div>{:else}<div class="mt-1 text-right text-[10px] opacity-60">
-								{new Date(messageTime).toLocaleTimeString('id-ID', {
-									hour: '2-digit',
-									minute: '2-digit'
-								})}{message.updatedAt ? ' · edited' : ''}
-							</div>{/if}
-					</div>
-				</div>
-				{#if !messagesCanScroll && isFirstVisualMessage}<div
-						class="my-2 text-center text-xs opacity-70"
-					>
-						{formatChatDate(messageTime)}
-					</div>{/if}
-			{/each}
-		</div>
-		<form
-			method="POST"
-			action={`${selectedUser ? `/pesan/${slug(selectedUser.username)}` : ''}?/kirim`}
-			enctype="multipart/form-data"
-			class="border-base-300 sticky bottom-0 z-10 flex shrink-0 flex-col gap-1.5 border-t bg-base-100 p-2 lg:p-0 dark:border-none dark:bg-base-200"
-			use:enhance={({ formData, cancel }) => {
+			onTouchScroll={tutupMenuSaatScroll}
+			onKeydown={() => {}}
+			formatDate={formatChatDate}
+			{dateKey}
+			{mediaUrl}
+		/>
+		<MessageComposer
+			{selectedUser}
+			{draft}
+			{editingMessage}
+			{replyMessage}
+			{mediaFile}
+			{sending}
+			action={`/pesan/${slug(selectedUser.username)}?/kirim`}
+			bind:composerElement
+			render={renderMarkdown}
+			onMedia={(file: File | null) => (mediaFile = file)}
+			onFocus={saatComposerFokus}
+			onInput={sesuaikanTinggiComposer}
+			onBeforeInput={tanganiBeforeInput}
+			onPaste={tanganiPaste}
+			onMouseUp={perbaruiToolbarFormat}
+			onKeyUp={perbaruiToolbarFormat}
+			onKeyDown={tanganiKeydownComposer}
+			onFormat={(command: string) => formatDariMenu(command)}
+			onLink={sisipkanLink}
+			onQuote={kutipTeksTerpilih}
+			onToolbarPointerDown={(event: PointerEvent) => {
+				const range = selectionInComposer();
+				if (range) posisikanToolbar(range);
+				event.stopPropagation();
+			}}
+			onCancelEdit={() => {
+				editingMessage = null;
+				draft = '';
+				resetTinggiComposer();
+			}}
+			onCancelReply={() => (replyToId = null)}
+			onEnhance={({ formData, cancel }: any) => {
+				if (composerElement) {
+					draft = composerKeMarkdown(composerElement);
+					formData.set('isi', draft);
+				}
 				if (editingMessage) {
 					cancel();
 					if (!draft.trim()) return;
@@ -699,7 +684,7 @@
 				sending = true;
 				formData.set('penerimaId', String(selectedId));
 				formData.set('replyToId', String(replyToId ?? ''));
-				return async ({ result, update }) => {
+				return async ({ result, update }: any) => {
 					const success = result.type === 'success';
 					await update({ reset: success, invalidateAll: false });
 					sending = false;
@@ -712,167 +697,29 @@
 					fokusInputPesan();
 				};
 			}}
-		>
-			<input type="hidden" name="penerimaId" value={selectedId ?? ''} />
-			<input type="hidden" name="replyToId" value={replyToId ?? ''} />
-			{#if editingMessage}<div
-					class="flex items-start gap-2 rounded-box border-l-4 border-warning bg-base-200 px-3 py-2 text-sm dark:bg-base-300"
-				>
-					<div class="min-w-0 flex-1">
-						<div class="font-semibold text-warning">Edit pesan</div>
-						<div
-							class="line-clamp-2 max-h-10 overflow-hidden whitespace-pre-wrap text-base-content/70"
-						>
-							{editingMessage.isi}
-						</div>
-					</div>
-					<button
-						type="button"
-						class="btn btn-ghost btn-xs btn-square shrink-0"
-						onclick={() => {
-							editingMessage = null;
-							draft = '';
-							resetTinggiComposer();
-						}}
-						aria-label="Batalkan edit"><Icon name="close" /></button
-					>
-				</div>{:else if replyMessage}<div
-					class="flex items-start gap-2 rounded-box border-l-4 border-primary bg-base-200 px-3 py-2 text-sm dark:bg-base-300"
-				>
-					<div class="min-w-0 flex-1">
-						<div class="font-semibold text-primary">Membalas pesan</div>
-						<div
-							class="line-clamp-2 max-h-10 overflow-hidden whitespace-pre-wrap text-base-content/70"
-						>
-							{replyMessage.isi}
-						</div>
-					</div>
-					<button
-						type="button"
-						class="btn btn-ghost btn-xs btn-square shrink-0"
-						onclick={() => (replyToId = null)}
-						aria-label="Batalkan balasan"><Icon name="close" /></button
-					>
-				</div>{/if}
-			{#if mediaFile}<div
-					class="flex items-center gap-2 rounded-box border border-primary p-2 text-xs"
-				>
-					<span class="min-w-0 flex-1 truncate">{mediaFile.name}</span><button
-						type="button"
-						class="btn btn-ghost btn-xs"
-						onclick={() => (mediaFile = null)}
-						aria-label="Hapus media"><Icon name="close" /></button
-					>
-				</div>{/if}
-			<div class="relative min-h-10 flex-1">
-				<input type="hidden" name="isi" value={draft} />
-				<div
-					bind:this={composerElement}
-					data-conversation-composer
-					class="textarea bg-base-200 dark:bg-base-300 dark:border-none min-h-10 max-h-30 w-full resize-none overflow-y-hidden px-12 py-2 text-sm"
-					style="user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; touch-action: auto;"
-					contenteditable="true"
-					role="textbox"
-					tabindex="0"
-					onfocus={() => {
-						saatComposerFokus();
-					}}
-					onblur={() => {}}
-					oninput={sesuaikanTinggiComposer}
-					onkeydown={kirimDenganEnter}
-					placeholder="Tulis pesan..."
-					aria-label="Tulis pesan"
-					aria-multiline="true"
-				></div>
-				<label
-					class="btn btn-ghost btn-square btn-sm tooltip absolute bottom-1 left-1"
-					data-tip="Tambah media"
-					><input
-						class="hidden"
-						type="file"
-						name="media"
-						accept="image/*,video/mp4,audio/mpeg,application/pdf"
-						onchange={(event) =>
-							(mediaFile = (event.currentTarget as HTMLInputElement).files?.[0] ?? null)}
-					/><Icon name="paperclip" /></label
-				>
-				<button
-					type="submit"
-					class="btn btn-primary btn-square btn-sm absolute right-1 bottom-1 shadow-none"
-					disabled={sending || (!draft.trim() && !mediaFile)}
-					aria-label="Kirim pesan"><Icon name="telegram" /></button
-				>
-			</div>
-		</form>
+		/>
 	{:else}
-		<div class="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-			{#each users as user (user.id)}
-				{#if user.id !== currentUserId}
-					<button
-						type="button"
-						class="btn btn-ghost h-auto min-h-12 w-full justify-start px-2 py-2 text-left"
-						onclick={() =>
-							selectingConversations ? toggleConversationSelection(user.id) : bukaChat(user.id)}
-						oncontextmenu={(event) => tandaiPercakapanDenganKlikKanan(event, user.id)}
-					>
-						{#if selectingConversations}<input
-								type="checkbox"
-								class="checkbox checkbox-sm mr-2"
-								checked={selectedConversationIds.includes(user.id)}
-								onclick={(event) => event.stopPropagation()}
-								onchange={() => toggleConversationSelection(user.id)}
-								aria-label={`Pilih ${user.namaLengkap || user.username}`}
-							/>{/if}
-						<div class="avatar indicator mr-2">
-							<span
-								class="indicator-item status status-success -translate-x-1"
-								class:hidden={!user.online}
-							></span>
-							<div class="w-9 rounded-full bg-base-300">
-								{#if user.fotoUrl}<img src={user.fotoUrl} alt="" />{:else}<Icon
-										name="user"
-										class="m-2 text-xl"
-									/>{/if}
-							</div>
-						</div>
-						<span class="min-w-0 flex-1"
-							><strong class="block truncate">{user.namaLengkap || user.username}</strong><small
-								class="text-base-content/60 block truncate">{lastMessage(user.id)}</small
-							></span
-						>
-						{#if unread(user.id)}<span class="badge badge-primary badge-sm">{unread(user.id)}</span
-							>{/if}
-					</button>
-				{/if}
-			{/each}
-		</div>
+		<ConversationList
+			{users}
+			{currentUserId}
+			{selectingConversations}
+			{selectedConversationIds}
+			{lastMessage}
+			{unread}
+			onOpen={(id) => (selectingConversations ? toggleConversationSelection(id) : bukaChat(id))}
+			onToggle={toggleConversationSelection}
+			onContextMenu={tandaiPercakapanDenganKlikKanan}
+		/>
 	{/if}
 </section>
 {#if contextMenu}
-	<div
-		class="absolute z-[70] flex w-max flex-col rounded-box border border-base-300 bg-base-100 p-1 shadow-xl"
-		style={`left:${contextMenu.x}px;top:${contextMenu.y}px`}
-		role="menu"
-		tabindex="-1"
-		onclick={(event) => event.stopPropagation()}
-		onkeydown={() => {}}
-	>
-		<button class="btn btn-ghost btn-sm justify-start" onclick={() => balas(contextMenu!.message)}
-			>Balas</button
-		>
-		<button class="btn btn-ghost btn-sm justify-start" onclick={() => salin(contextMenu!.message)}
-			>Copy</button
-		>
-		{#if contextMenu.message.pengirimId === currentUserId}<button
-				class="btn btn-ghost btn-sm justify-start"
-				onclick={() => edit(contextMenu!.message)}>Edit</button
-			>{/if}
-		<button class="btn btn-ghost btn-sm justify-start" onclick={() => forward(contextMenu!.message)}
-			>Forward</button
-		>
-		{#if contextMenu.message.pengirimId === currentUserId}<button
-				class="btn btn-ghost btn-sm justify-start text-error"
-				onclick={() => hapus(contextMenu!.message)}>Hapus</button
-			>{/if}
-	</div>
+	<MessageContextMenu
+		context={contextMenu}
+		{currentUserId}
+		onReply={balas}
+		onCopy={salin}
+		onEdit={edit}
+		onForward={forward}
+		onDelete={hapus}
+	/>
 {/if}
