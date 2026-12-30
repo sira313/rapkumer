@@ -6,7 +6,6 @@
 	import Icon from './icon.svelte';
 	import { appMenuItems } from './menu';
 	import { isPathHiddenForUser } from './menu-access';
-	import { messageNotifications } from '$lib/stores/message-notifications.svelte';
 
 	const defaultExpanded = new StorageState<boolean>('menu-expanded');
 
@@ -44,7 +43,6 @@
 	const penilaianAsrama = $derived(
 		(page.data as { penilaianAsrama?: boolean } | null)?.penilaianAsrama ?? true
 	);
-	const unreadChatCount = $derived(messageNotifications.unreadChatCount);
 	const pendingPasswordResetCount = $derived(
 		(page.data as { pendingPasswordResetCount?: number } | null)?.pendingPasswordResetCount ?? 0
 	);
@@ -199,9 +197,6 @@
 		<Icon name={item.icon} />
 	{/if}
 	<span>{@html searchQueryMarker(search, item.title)}</span>
-	{#if item.path === '/pesan' && unreadChatCount > 0}
-		<span class="badge badge-primary badge-sm">{unreadChatCount}</span>
-	{/if}
 	{#if item.path === '/permohonan-reset' && pendingPasswordResetCount > 0}
 		<span class="badge badge-primary badge-sm">{pendingPasswordResetCount}</span>
 	{/if}

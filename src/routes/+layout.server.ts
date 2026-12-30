@@ -10,17 +10,19 @@ import {
 	tablePesan,
 	tableAuthUser,
 	tableUserFavorites,
-	tablePasswordResetRequest
+	tablePasswordResetRequest,
+	tableAuthSession
 } from '$lib/server/db/schema';
 import { cookieNames, findTitleByPath } from '$lib/utils.js';
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import {
 	isAdminUser,
 	resolveRoutePermission,
 	WALI_KELAS_ONLY_PERMISSIONS
 } from './pengguna/permissions';
+import { loadConversationUsers } from '$lib/server/conversation-users';
 
 type WaliKelasUser = {
 	type?: string;
@@ -70,6 +72,10 @@ async function verifyWaliKelasAccess(
 export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) => {
 	depends('app:presensi-guru-enabled');
 	depends('app:pesan-notifications');
+	// Conversation drawer/modal data is loaded by this layout on every page.
+	// Keep it tied to the same invalidation key used after chat actions so a
+	// newly sent message appears without a full browser reload.
+	depends('app:pesan');
 	depends('app:password-reset-requests');
 
 	const meta: PageMeta = {
@@ -103,36 +109,56 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 				orderBy: (favorite, { asc }) => [asc(favorite.createdAt)]
 			})
 		: [];
-	const isPesanRoute = url.pathname === '/pesan' || url.pathname.startsWith('/pesan/');
+	// The persistent drawer and mobile sheet use this data on every route.
+	const conversationUsersPromise = user ? loadConversationUsers(user.id) : Promise.resolve([]);
+	const conversationMessagesPromise = user
+		? db
+				.select()
+				.from(tablePesan)
+				.where(or(eq(tablePesan.pengirimId, user.id), eq(tablePesan.penerimaId, user.id)))
+				.orderBy(desc(tablePesan.createdAt))
+				.limit(100)
+		: Promise.resolve([]);
 	const unreadChatCountPromise = user
 		? db
 				.select({ count: sql<number>`count(distinct ${tablePesan.pengirimId})` })
 				.from(tablePesan)
 				.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
 		: Promise.resolve([{ count: 0 }]);
+	const activeConversationSessionsPromise = user
+		? db
+				.select({ userId: tableAuthSession.userId })
+				.from(tableAuthSession)
+				.where(
+					and(
+						sql`${tableAuthSession.expiresAt} > ${new Date().toISOString()}`,
+						sql`${tableAuthSession.updatedAt} > ${new Date(Date.now() - 45000).toISOString()}`
+					)
+				)
+		: Promise.resolve([]);
 	const pendingPasswordResetCountPromise = isAdminUser(user)
 		? db
 				.select({ count: sql<number>`count(*)` })
 				.from(tablePasswordResetRequest)
 				.where(eq(tablePasswordResetRequest.status, 'pending'))
 		: Promise.resolve([{ count: 0 }]);
-	const latestIncomingMessagePromise =
-		user && !isPesanRoute
-			? db
-					.select({
-						id: tablePesan.id,
-						isi: tablePesan.isi,
-						createdAt: tablePesan.createdAt,
-						username: tableAuthUser.username
-					})
-					.from(tablePesan)
-					.innerJoin(tableAuthUser, eq(tableAuthUser.id, tablePesan.pengirimId))
-					.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
-					.orderBy(sql`${tablePesan.createdAt} DESC`)
-					.limit(1)
-					.then((rows) => rows[0] ?? null)
-			: Promise.resolve(null);
+	const latestIncomingMessagePromise = user
+		? db
+				.select({
+					id: tablePesan.id,
+					isi: tablePesan.isi,
+					createdAt: tablePesan.createdAt,
+					username: tableAuthUser.username
+				})
+				.from(tablePesan)
+				.innerJoin(tableAuthUser, eq(tableAuthUser.id, tablePesan.pengirimId))
+				.where(and(eq(tablePesan.penerimaId, user.id), eq(tablePesan.dibaca, false)))
+				.orderBy(sql`${tablePesan.createdAt} DESC`)
+				.limit(1)
+				.then((rows) => rows[0] ?? null)
+		: Promise.resolve(null);
 	const academicContext = sekolah?.id ? await resolveSekolahAcademicContext(sekolah.id) : null;
+	const activeConversationSessions = await activeConversationSessionsPromise;
 
 	// Presensi guru feature toggle (per active sekolah + tahun ajaran). Defaults to
 	// enabled so existing installs keep the feature visible.
@@ -561,6 +587,12 @@ export const load: LayoutServerLoad = async ({ url, locals, cookies, depends }) 
 		academicContext,
 		unreadChatCount: Number((await unreadChatCountPromise)[0]?.count ?? 0),
 		pendingPasswordResetCount: Number((await pendingPasswordResetCountPromise)[0]?.count ?? 0),
-		latestIncomingMessage: isPesanRoute ? null : await latestIncomingMessagePromise
+		latestIncomingMessage: await latestIncomingMessagePromise,
+		conversationUsers: (await conversationUsersPromise).map((u) => ({
+			...u,
+			online: activeConversationSessions.some((session) => session.userId === u.id),
+			fotoUrl: u.fotoProfil ? `/api/foto-profil/${u.fotoProfil.split('/').at(-1)}` : null
+		})),
+		conversationMessages: (await conversationMessagesPromise).reverse()
 	};
 };

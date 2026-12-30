@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* eslint-disable @typescript-eslint/no-explicit-any */
 	/* eslint-disable svelte/no-navigation-without-resolve -- layout contains many intentional href links for navigation */
 	import { page } from '$app/state';
 	import { dev } from '$app/environment';
@@ -25,6 +26,7 @@
 	import NavIndicator from '$lib/components/nav-indicator.svelte';
 	import ScrollToTop from '$lib/components/scroll-to-top.svelte';
 	import FavoriteMenusFab from '$lib/components/dashboard/favorite-menus-fab.svelte';
+	import ConversationPanel from '$lib/components/pesan/conversation-panel.svelte';
 	import PresensiGuruModal from '$lib/components/presensi-guru/presensi-guru-modal.svelte';
 	import '../app.css';
 
@@ -36,7 +38,6 @@
 	const menuExpanded = new StorageState<boolean>('menu-expanded');
 	let stoppingServer = $state(false);
 	let loggingOut = $state(false);
-	let lastNotifiedMessageId = $state(0);
 	$effect(() => {
 		updateMessageNotifications({
 			unreadChatCount: data.unreadChatCount,
@@ -49,6 +50,23 @@
 		let serviceWorker: ServiceWorkerContainer | undefined;
 		const handleWorkerMessage = (event: MessageEvent) => {
 			if (event.data?.type === 'message:new') void refreshNotifications();
+			if (event.data?.type === 'message:open-conversation') {
+				const userId = event.data.userId;
+				if (window.matchMedia('(max-width: 1023px)').matches) {
+					window.dispatchEvent(
+						new CustomEvent('rapkumer:open-mobile-conversation', { detail: { userId } })
+					);
+					return;
+				}
+				setPanel('messages');
+				requestAnimationFrame(() =>
+					window.dispatchEvent(
+						new CustomEvent('rapkumer:open-conversation', {
+							detail: { userId }
+						})
+					)
+				);
+			}
 		};
 		const registerPush = async () => {
 			if (!data.user || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
@@ -79,11 +97,16 @@
 			if (!response.ok) console.error('[push] subscription registration failed', response.status);
 		};
 		void registerPush().catch(() => undefined);
-		const sendPresence = () => {
-			if (data.user && document.visibilityState === 'visible')
-				void fetch('/api/presence', { method: 'POST', keepalive: true });
+		const sendPresence = async () => {
+			if (!data.user || document.visibilityState !== 'visible') return;
+			try {
+				await fetch('/api/presence', { method: 'POST', keepalive: true });
+				await invalidate('app:pesan');
+			} catch {
+				// A transient presence failure should not affect the rest of the layout.
+			}
 		};
-		sendPresence();
+		void sendPresence();
 		const presence = window.setInterval(sendPresence, 20_000);
 		let refreshingNotifications = false;
 		const refreshNotifications = async () => {
@@ -93,10 +116,31 @@
 				const response = await fetch('/api/pesan/notifications', { cache: 'no-store' });
 				if (!response.ok) return;
 				const notifications = await response.json();
-				updateMessageNotifications(notifications);
-				if (page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/')) {
-					await invalidate('app:pesan');
+				const latest = notifications.latestIncomingMessage;
+				const previousLatest = messageNotifications.latestIncomingMessage;
+				if (
+					latest?.id &&
+					latest.id !== previousLatest?.id &&
+					typeof Notification !== 'undefined' &&
+					Notification.permission !== 'granted'
+				) {
+					const sender = latest.namaLengkap || latest.username || 'Pengguna';
+					const content = String(latest.isi || 'Media baru')
+						.split(/\r?\n/)
+						.filter(Boolean)
+						.slice(0, 2)
+						.join('\n');
+					toast({
+						id: `pesan-${latest.id}`,
+						message: `${sender}\n${content}`,
+						type: 'info',
+						iconUrl: latest.fotoUrl
+					});
 				}
+				updateMessageNotifications(notifications);
+				// Invalidate after comparing the API snapshot so the layout loader cannot
+				// replace the previous message ID before the fallback toast is shown.
+				await invalidate('app:pesan');
 			} finally {
 				refreshingNotifications = false;
 			}
@@ -116,36 +160,6 @@
 			serviceWorker?.removeEventListener('message', handleWorkerMessage);
 			document.removeEventListener('visibilitychange', sendPresence);
 			document.removeEventListener('visibilitychange', refreshNotifications);
-		};
-	});
-
-	$effect(() => {
-		if (!data.user || page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/'))
-			return;
-		const message = messageNotifications.latestIncomingMessage;
-		if (!message || message.id <= lastNotifiedMessageId) return;
-		if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-		lastNotifiedMessageId = message.id;
-		const notificationBody =
-			message.isi.length > 120 ? `${message.isi.slice(0, 120).trimEnd()}…` : message.isi;
-		const notification = new Notification('Pesan baru', { body: notificationBody });
-		notification.onclick = async () => {
-			window.focus();
-			await fetch('/api/pesan/mark-read', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ id: message.id })
-			});
-			const username = (message as { username?: string }).username;
-			if (username) {
-				window.location.href = `/pesan/${username
-					.toLowerCase()
-					.replace(/[^a-z0-9]+/g, '-')
-					.replace(/^-|-$/g, '')}`;
-			} else {
-				window.location.href = '/pesan';
-			}
-			notification.close();
 		};
 	});
 
@@ -303,11 +317,59 @@
 	const panels = [
 		{ id: 'tasks', icon: 'check', label: 'Daftar Tugas' },
 		{ id: 'favorites', icon: 'star', label: 'Menu Favorit' },
+		{ id: 'messages', icon: 'message-square', label: 'Daftar Pesan' },
 		{ id: 'codes', icon: 'calendar', label: 'Kode Kegiatan' }
 	] as const;
+	const unreadChatCount = $derived(messageNotifications.unreadChatCount);
 	const hasCodes = $derived(isJadwalPage && !!page.data.daftarKodeMapel);
 	let activePanel = $state<(typeof panels)[number]['id'] | null>(null);
+	let openedMedia = $state<{ url: string; name: string; mime: string } | null>(null);
+	let mediaDialog = $state<HTMLDialogElement>();
+	let messageActionDialog = $state<HTMLDialogElement>();
+	let messageAction = $state<{
+		type: 'edit' | 'forward';
+		message: any;
+		users?: any[];
+		action: string;
+	} | null>(null);
+	let forwardRecipient = $state('');
 	const panelKey = 'rapkumer:right-panel';
+	onMount(() => {
+		const handleMediaPreview = (event: Event) => {
+			openedMedia = (event as CustomEvent<typeof openedMedia>).detail;
+			requestAnimationFrame(() => {
+				if (mediaDialog && !mediaDialog.open) mediaDialog.showModal();
+			});
+		};
+		window.addEventListener('rapkumer:media-preview', handleMediaPreview);
+		return () => window.removeEventListener('rapkumer:media-preview', handleMediaPreview);
+	});
+	onMount(() => {
+		const openEdit = (event: Event) => {
+			messageAction = { ...(event as CustomEvent).detail, type: 'edit' };
+			requestAnimationFrame(() => messageActionDialog?.showModal());
+		};
+		const openForward = (event: Event) => {
+			messageAction = { ...(event as CustomEvent).detail, type: 'forward' };
+			forwardRecipient = '';
+			requestAnimationFrame(() => messageActionDialog?.showModal());
+		};
+		window.addEventListener('rapkumer:message-edit', openEdit);
+		window.addEventListener('rapkumer:message-forward', openForward);
+		return () => {
+			window.removeEventListener('rapkumer:message-edit', openEdit);
+			window.removeEventListener('rapkumer:message-forward', openForward);
+		};
+	});
+	async function submitMessageAction(event: SubmitEvent) {
+		event.preventDefault();
+		if (!messageAction) return;
+		const form = event.currentTarget as HTMLFormElement;
+		await fetch(messageAction.action, { method: 'POST', body: new FormData(form) });
+		await invalidate('app:pesan');
+		messageActionDialog?.close();
+		messageAction = null;
+	}
 	onMount(() => {
 		const saved = document.documentElement.dataset.initialPanel;
 		activePanel = panels.find(({ id }) => id === saved && (id !== 'codes' || hasCodes))?.id ?? null;
@@ -348,9 +410,6 @@
 	const isPresensiMuridPage = $derived(page.url.pathname.startsWith('/presensi-murid'));
 	const isJurnalMengajarPage = $derived(page.url.pathname.startsWith('/jurnal-mengajar'));
 	const isCetakPage = $derived(page.url.pathname.startsWith('/cetak'));
-	const isPesanPage = $derived(
-		page.url.pathname === '/pesan' || page.url.pathname.startsWith('/pesan/')
-	);
 
 	const disableInteraction = $derived(
 		data.user?.type === 'user' &&
@@ -488,11 +547,7 @@
 					class="bg-base-200 h-full overflow-auto overscroll-contain p-4 lg:rounded-lg lg:p-6"
 				>
 					<ScrollToTop bind:isVisible={scrollTopVisible} />
-					<div
-						data-page-content
-						class:is-readonly={disableInteraction}
-						class={isPesanPage ? 'lg:h-full lg:[&>div:first-of-type]:h-full' : 'pb-20 lg:pb-0'}
-					>
+					<div data-page-content class:is-readonly={disableInteraction} class="pb-20 lg:pb-0">
 						{@render children()}
 					</div>
 				</main>
@@ -501,8 +556,8 @@
 					class="pointer-events-none absolute inset-0 z-20 hidden rounded-lg inset-shadow-sm lg:block"
 				></div>
 			</div>
-			<aside aria-label="Info kelas" class="hidden shrink-0 lg:flex">
-				<div id="right-panel" class="w-74 px-2 pb-2" class:hidden={!activePanel}>
+			<aside aria-label="Info kelas" class="relative z-[60] hidden shrink-0 lg:flex">
+				<div id="right-panel" class="w-74 pl-2 pb-2" class:hidden={!activePanel}>
 					{#if hasCodes}
 						<div
 							data-panel="codes"
@@ -560,13 +615,24 @@
 					>
 						<FavoriteMenusSidebar />
 					</div>
+					<div
+						data-panel="messages"
+						class:hidden={activePanel !== 'messages'}
+						class="bg-base-100 h-full rounded-lg border border-base-300 p-2 dark:bg-base-200 dark:inset-shadow-sm dark:border-none"
+					>
+						<ConversationPanel
+							users={data.conversationUsers}
+							messages={data.conversationMessages}
+							currentUserId={data.user?.id}
+						/>
+					</div>
 				</div>
 				<div class="flex flex-col gap-3 px-2">
 					{#each panels as panel (panel.id)}
 						{#if panel.id !== 'codes' || hasCodes}
 							<button
 								type="button"
-								class="btn btn-circle tooltip tooltip-left text-xl shadow-none"
+								class="btn btn-circle tooltip tooltip-left relative z-20 text-xl shadow-none"
 								class:btn-ghost={activePanel !== panel.id}
 								class:btn-primary={activePanel === panel.id}
 								data-tip={panel.label}
@@ -576,7 +642,14 @@
 								aria-controls="right-panel"
 								onclick={() => setPanel(activePanel === panel.id ? null : panel.id)}
 							>
-								<Icon name={panel.icon} />
+								<span class="relative">
+									<Icon name={panel.icon} />
+									{#if panel.id === 'messages' && unreadChatCount > 0}
+										<span class="badge badge-primary badge-xs absolute -right-3 -top-2"
+											>{unreadChatCount}</span
+										>
+									{/if}
+								</span>
 							</button>
 						{/if}
 					{/each}
@@ -601,6 +674,90 @@
 {/if}
 
 <Toast />
+{#if messageAction}
+	<dialog bind:this={messageActionDialog} class="modal" onclose={() => (messageAction = null)}>
+		<div class="modal-box">
+			{#if messageAction.type === 'edit'}
+				<h3 class="text-lg font-bold">Edit pesan</h3>
+				<form class="mt-4" onsubmit={submitMessageAction}>
+					<input type="hidden" name="messageId" value={messageAction.message.id} />
+					<textarea name="isi" class="textarea h-28 w-full" required
+						>{messageAction.message.isi}</textarea
+					>
+					<div class="modal-action">
+						<button type="button" class="btn" onclick={() => messageActionDialog?.close()}
+							>Batal</button
+						><button class="btn btn-primary">Simpan</button>
+					</div>
+				</form>
+			{:else}
+				<h3 class="text-lg font-bold">Forward pesan</h3>
+				<p class="my-3 rounded-box bg-base-200 p-3 text-sm whitespace-pre-wrap">
+					{messageAction.message.isi}
+				</p>
+				<form onsubmit={submitMessageAction}>
+					<input type="hidden" name="isi" value={messageAction.message.isi} />
+					<select name="penerimaId" class="select w-full" bind:value={forwardRecipient} required
+						><option value="">Pilih penerima</option
+						>{#each (messageAction.users ?? []).filter((user) => user.id !== data.user?.id) as user (user.id)}<option
+								value={user.id}>{user.namaLengkap || user.username}</option
+							>{/each}</select
+					>
+					<div class="modal-action">
+						<button type="button" class="btn" onclick={() => messageActionDialog?.close()}
+							>Batal</button
+						><button class="btn btn-primary" disabled={!forwardRecipient}>Teruskan</button>
+					</div>
+				</form>
+			{/if}
+		</div>
+		<form method="dialog" class="modal-backdrop"><button>Tutup</button></form>
+	</dialog>
+{/if}
+{#if openedMedia}
+	<dialog
+		bind:this={mediaDialog}
+		class="m-auto max-h-[calc(100dvh-1rem)] max-w-[95vw] overflow-y-auto rounded-box bg-base-100 p-3 shadow-xl backdrop:bg-black/50"
+		oncancel={(event) => {
+			event.preventDefault();
+			mediaDialog?.close();
+			openedMedia = null;
+		}}
+		onclose={() => (openedMedia = null)}
+		aria-label="Pratinjau media"
+	>
+		<div class="flex flex-col gap-4">
+			{#if openedMedia.mime.startsWith('image/')}
+				<img
+					src={openedMedia.url}
+					alt={openedMedia.name}
+					class="max-h-[calc(100dvh-9rem)] w-auto max-w-[90vw] object-contain rounded-sm"
+				/>
+			{:else}
+				<video class="max-h-[calc(100dvh-9rem)] max-w-[90vw] rounded-sm" controls autoplay>
+					<source src={openedMedia.url} type={openedMedia.mime} />
+					Browser Anda tidak mendukung pemutaran video.
+				</video>
+			{/if}
+			<div class="flex justify-end gap-2">
+				<button type="button" class="btn btn-ghost btn-sm" onclick={() => (openedMedia = null)}
+					>Tutup</button
+				>
+				<a
+					class="btn btn-primary btn-sm shadow-none"
+					href={openedMedia.url}
+					download={openedMedia.name}>Unduh</a
+				>
+			</div>
+		</div>
+		<button
+			type="button"
+			class="absolute inset-0 -z-10 cursor-default"
+			aria-label="Tutup pratinjau"
+			onclick={() => mediaDialog?.close()}
+		></button>
+	</dialog>
+{/if}
 <GlobalModal />
 <NavIndicator />
 {#if dev && simulasiTanggalJam && data.user}
@@ -626,9 +783,13 @@
 	/* Match the saved panel before hydration, including only available panels. */
 	:global(html[data-initial-panel='tasks']) #right-panel,
 	:global(html[data-initial-panel='favorites']) #right-panel,
+	:global(html[data-initial-panel='messages']) #right-panel,
 	:global(html[data-initial-panel='codes']) #right-panel:has([data-panel='codes']),
 	:global(html[data-initial-panel='tasks']) [data-panel='tasks'],
 	:global(html[data-initial-panel='favorites']) [data-panel='favorites'] {
+		display: block;
+	}
+	:global(html[data-initial-panel='messages']) [data-panel='messages'] {
 		display: block;
 	}
 	:global(html[data-initial-panel='codes']) [data-panel='codes'] {
@@ -636,6 +797,7 @@
 	}
 	:global(html[data-initial-panel='tasks']) :global(#panel-trigger-tasks),
 	:global(html[data-initial-panel='favorites']) :global(#panel-trigger-favorites),
+	:global(html[data-initial-panel='messages']) :global(#panel-trigger-messages),
 	:global(html[data-initial-panel='codes']) :global(#panel-trigger-codes) {
 		background-color: var(--color-primary);
 		color: var(--color-primary-content);

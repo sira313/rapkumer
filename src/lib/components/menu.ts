@@ -139,11 +139,6 @@ export const appMenuItems: MenuItem[] = [
 		]
 	},
 	{
-		title: 'Pesan dan Notifikasi',
-		icon: 'message-square',
-		path: '/pesan'
-	},
-	{
 		title: 'Permohonan Reset Sandi',
 		icon: 'lock',
 		path: '/permohonan-reset',
@@ -187,8 +182,7 @@ export const dockMetaByPath: Record<string, { label: string; icon: IconName }> =
 	'/presensi-guru': { label: 'Presensi', icon: 'check-square' },
 	'/sppd': { label: 'SPPD', icon: 'briefcase' },
 	'/dinas-luar': { label: 'Dinas', icon: 'briefcase' },
-	'/cetak': { label: 'Cetak', icon: 'print' },
-	'/pesan': { label: 'Pesan', icon: 'message-square' }
+	'/cetak': { label: 'Cetak', icon: 'print' }
 };
 
 export type DockMenuItem = {

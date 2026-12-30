@@ -10,7 +10,7 @@ if (publicKey && privateKey) webpush.setVapidDetails(subject, publicKey, private
 
 export async function sendMessagePush(
 	userId: number,
-	payload: { messageId: number; body: string; url: string }
+	payload: { messageId: number; body: string; senderName: string; senderId?: number; url?: string }
 ) {
 	if (!publicKey || !privateKey) {
 		console.warn('[push] VAPID keys are not configured');
@@ -32,6 +32,16 @@ export async function sendMessagePush(
 		console.warn(`[push] no subscriptions for user ${userId}`);
 		return;
 	}
+	let senderPhotoUrl: string | null = null;
+	if (payload.senderId) {
+		const sender = await db
+			.select({ fotoProfil: tableAuthUser.fotoProfil })
+			.from(tableAuthUser)
+			.where(eq(tableAuthUser.id, payload.senderId))
+			.limit(1);
+		const fotoProfil = sender[0]?.fotoProfil;
+		if (fotoProfil) senderPhotoUrl = `/api/foto-profil/${fotoProfil.split('/').at(-1)}`;
+	}
 	await Promise.allSettled(
 		subscriptions.map(async (subscription) => {
 			try {
@@ -40,7 +50,12 @@ export async function sendMessagePush(
 						endpoint: subscription.endpoint,
 						keys: { p256dh: subscription.p256dh, auth: subscription.auth }
 					},
-					JSON.stringify({ type: 'message', ...payload })
+					JSON.stringify({
+						type: 'message',
+						...payload,
+						senderPhotoUrl,
+						conversationUserId: payload.senderId
+					})
 				);
 			} catch (error) {
 				console.error('[push] send failed', {

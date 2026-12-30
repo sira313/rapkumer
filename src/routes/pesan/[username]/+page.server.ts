@@ -4,7 +4,7 @@ import { tableAuthSession, tableAuthUser, tablePesan } from '$lib/server/db/sche
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
 import path from 'node:path';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dataRoot } from '$lib/server/data-dirs';
 import { emitMessageEvent } from '$lib/server/message-events';
@@ -93,24 +93,26 @@ export const actions = {
 			.limit(1);
 		if (!messages.length) return fail(404, { error: 'Pesan tidak ditemukan.' });
 
+		// Balasan menyimpan foreign key ke pesan ini. Lepaskan referensi tersebut
+		// agar pesan asal dapat dihapus tanpa menghapus pesan balasannya.
+		await db.update(tablePesan).set({ replyToId: null }).where(eq(tablePesan.replyToId, id));
+
+		await db
+			.delete(tablePesan)
+			.where(and(eq(tablePesan.id, id), eq(tablePesan.pengirimId, locals.user.id)));
+
 		const mediaPath = messages[0].mediaPath;
 		if (mediaPath) {
 			const chatRoot = path.resolve(dataRoot(), 'chat');
 			const mediaFile = path.resolve(chatRoot, mediaPath);
 			const relativePath = path.relative(chatRoot, mediaFile);
 			if (relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath)) {
-				try {
-					await unlink(mediaFile);
-				} catch (error) {
-					// File yang tidak ada tidak perlu menggagalkan penghapusan pesan.
-					if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-				}
+				await rm(mediaFile, { force: true }).catch((error) => {
+					// Pesan sudah terhapus; kegagalan filesystem tidak menggagalkan respons chat.
+					console.error('[pesan] gagal menghapus lampiran:', error);
+				});
 			}
 		}
-
-		await db
-			.delete(tablePesan)
-			.where(and(eq(tablePesan.id, id), eq(tablePesan.pengirimId, locals.user.id)));
 		return { success: true };
 	},
 	kirim: async ({ request, locals, params }) => {
@@ -210,7 +212,9 @@ export const actions = {
 				void sendMessagePush(penerimaId, {
 					messageId: inserted[0].id,
 					body: isi || 'Media baru',
-					url: `/pesan/${locals.user.username}`
+					senderName: locals.user.username,
+					senderId: locals.user.id,
+					url: '/'
 				});
 			}
 		}

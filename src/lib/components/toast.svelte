@@ -95,7 +95,11 @@
 			role="alert"
 		>
 			<span class="flex h-9 w-9 items-center justify-center {config.iconClass}">
-				<Icon name={config.icon} class="h-5 w-5" />
+				{#if t.iconUrl}
+					<img src={t.iconUrl} alt="" class="h-9 w-9 rounded-full object-cover" />
+				{:else}
+					<Icon name={config.icon} class="h-5 w-5" />
+				{/if}
 			</span>
 			<span class="flex-1 text-wrap">{@html t.message.replaceAll('\n', '<br />')}</span>
 			<button

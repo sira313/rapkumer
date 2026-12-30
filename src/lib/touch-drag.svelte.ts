@@ -232,10 +232,16 @@ function endGlobalSuppress() {
 }
 
 function onGlobalContextMenu(e: Event) {
+	const target = e.composedPath().find((item): item is Element => item instanceof Element);
+	if (target?.closest('textarea, input, [contenteditable="true"], [data-conversation-composer]'))
+		return;
 	e.preventDefault();
 }
 
 function onGlobalSelectStart(e: Event) {
+	const target = e.composedPath().find((item): item is Element => item instanceof Element);
+	if (target?.closest('textarea, input, [contenteditable="true"], [data-conversation-composer]'))
+		return;
 	e.preventDefault();
 }
 

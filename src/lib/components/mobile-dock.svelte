@@ -26,8 +26,6 @@
 	let search = $state('');
 
 	const user = $derived(page.data.user ?? null);
-	import { messageNotifications } from '$lib/stores/message-notifications.svelte';
-	const unreadChatCount = $derived(messageNotifications.unreadChatCount);
 
 	const access = $derived({
 		user,
@@ -116,15 +114,10 @@
 			<a
 				href={resolve(slot.path as '/')}
 				class:dock-active={isActive(slot.path)}
-				class:relative={slot.path === '/pesan' && unreadChatCount > 0}
 				aria-current={isActive(slot.path) ? 'page' : undefined}
 				title={slot.title}
 			>
 				<Icon name={slot.icon} class="size-6" />
-				{#if slot.path === '/pesan' && unreadChatCount > 0}
-					<span class="badge badge-primary badge-xs absolute -top-1 right-1">{unreadChatCount}</span
-					>
-				{/if}
 				<span class="dock-label">{slot.label}</span>
 			</a>
 		{/each}

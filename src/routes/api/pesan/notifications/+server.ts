@@ -17,7 +17,9 @@ export async function GET({ locals }) {
 				id: tablePesan.id,
 				isi: tablePesan.isi,
 				createdAt: tablePesan.createdAt,
-				username: tableAuthUser.username
+				username: tableAuthUser.username,
+				namaLengkap: tableAuthUser.namaLengkap,
+				fotoProfil: tableAuthUser.fotoProfil
 			})
 			.from(tablePesan)
 			.innerJoin(tableAuthUser, eq(tableAuthUser.id, tablePesan.pengirimId))
@@ -29,7 +31,14 @@ export async function GET({ locals }) {
 	return json(
 		{
 			unreadChatCount: Number(countResult[0]?.count ?? 0),
-			latestIncomingMessage: latestResult[0] ?? null
+			latestIncomingMessage: latestResult[0]
+				? {
+						...latestResult[0],
+						fotoUrl: latestResult[0].fotoProfil
+							? `/api/foto-profil/${latestResult[0].fotoProfil.split('/').at(-1)}`
+							: null
+					}
+				: null
 		},
 		{ headers: { 'cache-control': 'no-store, no-cache, must-revalidate' } }
 	);

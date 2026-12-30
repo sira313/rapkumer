@@ -3,6 +3,8 @@ export type IncomingMessage = {
 	isi: string;
 	createdAt: string | Date;
 	username?: string | null;
+	namaLengkap?: string | null;
+	fotoUrl?: string | null;
 };
 
 export const messageNotifications = $state<{

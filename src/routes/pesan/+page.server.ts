@@ -99,7 +99,9 @@ export const actions = {
 				void sendMessagePush(penerimaId, {
 					messageId: inserted[0].id,
 					body: isi.slice(0, 120),
-					url: `/pesan/${locals.user.username}`
+					senderName: locals.user.username,
+					senderId: locals.user.id,
+					url: '/'
 				});
 			}
 		}

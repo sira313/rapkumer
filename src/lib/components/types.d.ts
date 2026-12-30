@@ -32,6 +32,7 @@ interface Toast {
 	id?: string;
 	message: string;
 	type?: 'info' | 'success' | 'warning' | 'error';
+	iconUrl?: string | null;
 	/** if true, toast will not close automatically */
 	persist?: boolean;
 }
