@@ -39,7 +39,7 @@
 		const handleNotificationOpen = (event: Event) => {
 			pendingConversationId =
 				Number((event as CustomEvent<{ userId: number }>).detail?.userId) || null;
-			messagesDialog?.showModal();
+			openMessagesDialog();
 			if (pendingConversationId) {
 				requestAnimationFrame(() => {
 					window.dispatchEvent(
@@ -64,6 +64,10 @@
 
 	function open() {
 		dialogEl?.showModal();
+	}
+	function openMessagesDialog() {
+		if (messagesDialog && !messagesDialog.open) messagesDialog.showModal();
+		window.dispatchEvent(new CustomEvent('rapkumer:mobile-chat-opened'));
 	}
 </script>
 
@@ -111,7 +115,7 @@
 	<button
 		type="button"
 		class="btn btn-lg btn-circle shadow-lg"
-		onclick={() => messagesDialog?.showModal()}
+		onclick={openMessagesDialog}
 		aria-label="Buka daftar pesan"
 		title="Daftar Pesan"
 	>

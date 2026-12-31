@@ -41,6 +41,7 @@ export function composerToMarkdown(element: HTMLElement) {
 		const content = Array.from(node.childNodes).map(renderNode).join('');
 		switch (node.tagName) {
 			case 'BR':
+				if (node.hasAttribute('data-caret-sentinel')) return '';
 				return '\n';
 			case 'STRONG':
 			case 'B':
@@ -73,7 +74,7 @@ export function composerToMarkdown(element: HTMLElement) {
 		.join('')
 		.replace(/\r\n?/g, '\n')
 		.replace(/\u00a0/g, ' ')
-		.trim();
+		.replace(/^[ \t]+|[ \t]+$/g, '');
 }
 
 export function markdownToComposerHtml(value: string) {

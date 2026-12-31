@@ -13,6 +13,7 @@
 		mediaFile,
 		sending,
 		composerElement = $bindable(),
+		mobileComposerElement = $bindable(),
 		onMedia,
 		onFocus,
 		onInput,
@@ -63,10 +64,19 @@
 		</div>{/if}
 	<div class="order-1 relative min-h-10 flex-1 md:order-2">
 		<input type="hidden" name="isi" value={draft} />
+		<textarea
+			bind:this={mobileComposerElement}
+			class="mobile-composer textarea order-1 bg-base-200 dark:bg-base-300 dark:border-none min-h-10 max-h-30 w-full resize-none overflow-y-auto px-12 py-2 text-sm md:order-2"
+			value={draft}
+			rows="1"
+			aria-label="Tulis pesan"
+			oninput={onInput}
+			onpaste={onPaste}
+			onkeydown={onKeyDown}></textarea>
 		<div
 			bind:this={composerElement}
 			data-conversation-composer
-			class="textarea order-1 bg-base-200 dark:bg-base-300 dark:border-none min-h-10 max-h-30 w-full resize-none overflow-y-hidden px-12 py-2 text-sm md:order-2"
+			class="textarea order-1 bg-base-200 dark:bg-base-300 dark:border-none min-h-10 max-h-30 w-full resize-none overflow-y-hidden px-10 py-2 text-sm md:order-2"
 			style="user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;touch-action:auto"
 			contenteditable="true"
 			role="textbox"
@@ -101,3 +111,19 @@
 	</div>
 	<ComposerFormatToolbar {onFormat} {onLink} {onQuote} onPointerDown={onToolbarPointerDown} />
 </form>
+
+<style>
+	.mobile-composer {
+		display: none;
+	}
+
+	@media (pointer: coarse) {
+		.mobile-composer {
+			display: block;
+		}
+
+		[data-conversation-composer] {
+			display: none;
+		}
+	}
+</style>

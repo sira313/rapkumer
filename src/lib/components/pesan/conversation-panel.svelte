@@ -43,6 +43,7 @@
 	let hydrated = $state(false);
 	let messageListElement = $state<HTMLElement | null>(null);
 	let composerElement = $state<HTMLElement | null>(null);
+	let mobileComposerElement = $state<HTMLTextAreaElement | null>(null);
 	let panelElement = $state<HTMLElement | null>(null);
 	let floatingDate = $state('');
 	let messagesCanScroll = $state(false);
@@ -91,6 +92,9 @@
 				return;
 		};
 		document.addEventListener('pointerdown', handleOutsideComposerPointer, true);
+		const handleMobileChatOpened = () => {
+			if (mobileBack && selectedId !== null) void tandaiChatDibaca(selectedId);
+		};
 		const handleMobileBack = (event: Event) => {
 			const detail = (event as CustomEvent<{ handled: boolean }>).detail;
 			if (selectedId === null) return;
@@ -102,6 +106,7 @@
 			if (id && users.some((user) => user.id === id)) bukaChat(id);
 		};
 		if (mobileBack) window.addEventListener('rapkumer:mobile-chat-back', handleMobileBack);
+		if (mobileBack) window.addEventListener('rapkumer:mobile-chat-opened', handleMobileChatOpened);
 		window.addEventListener('rapkumer:open-conversation', handleNotificationOpen);
 		const savedId = Number(sessionStorage.getItem(selectedConversationKey));
 		const requestedId = Number(page.url.searchParams.get('openConversation'));
@@ -127,6 +132,8 @@
 		return () => {
 			document.removeEventListener('pointerdown', handleOutsideComposerPointer, true);
 			if (mobileBack) window.removeEventListener('rapkumer:mobile-chat-back', handleMobileBack);
+			if (mobileBack)
+				window.removeEventListener('rapkumer:mobile-chat-opened', handleMobileChatOpened);
 			window.removeEventListener('rapkumer:open-conversation', handleNotificationOpen);
 		};
 	});
@@ -183,8 +190,14 @@
 
 	function fokusInputPesan() {
 		window.setTimeout(() => {
-			composerElement?.focus();
+			const composer = window.matchMedia('(pointer: coarse)').matches
+				? mobileComposerElement
+				: composerElement;
+			composer?.focus();
 		}, 0);
+	}
+	function activeComposer() {
+		return window.matchMedia('(pointer: coarse)').matches ? mobileComposerElement : composerElement;
 	}
 	function selectionInComposer() {
 		const selection = window.getSelection();
@@ -212,6 +225,7 @@
 		sesuaikanTinggiComposer(composerElement);
 	}
 	function tanganiPaste(event: ClipboardEvent) {
+		if (event.currentTarget instanceof HTMLTextAreaElement) return;
 		event.preventDefault();
 		const text = event.clipboardData?.getData('text/plain') ?? '';
 		if (!text || !composerElement) return;
@@ -221,34 +235,44 @@
 	function tanganiBeforeInput(event: InputEvent) {
 		if (
 			(event.inputType !== 'insertParagraph' && event.inputType !== 'insertLineBreak') ||
-			!composerElement
+			!composerElement ||
+			!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
 		)
 			return;
 		event.preventDefault();
-		buatBarisBaruComposer();
+		buatBarisBaruMobile();
 	}
-	function buatBarisBaruComposer() {
+	function buatBarisBaruMobile() {
 		if (!composerElement) return;
 		const selection = window.getSelection();
-		if (!selection?.rangeCount) return;
-		const range = selection.getRangeAt(0);
+		let range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+		if (!range || !composerElement.contains(range.commonAncestorContainer)) {
+			composerElement.focus();
+			range = document.createRange();
+			range.selectNodeContents(composerElement);
+			range.collapse(false);
+		}
 		range.deleteContents();
-		const breakElement = document.createElement('br');
-		range.insertNode(breakElement);
-		range.setStartAfter(breakElement);
+		const lineBreak = document.createElement('br');
+		range.insertNode(lineBreak);
+		range.setStartAfter(lineBreak);
 		range.collapse(true);
-		selection.removeAllRanges();
-		selection.addRange(range);
+		selection?.removeAllRanges();
+		selection?.addRange(range);
 		sesuaikanTinggiComposer(composerElement);
 	}
 	function tanganiKeydownComposer(event: KeyboardEvent) {
-		if (event.key !== 'Enter' || event.isComposing) return;
-		// Mobile keyboards can skip beforeinput and emit only keydown.
+		if (event.key !== 'Enter') return;
+		if (event.currentTarget instanceof HTMLTextAreaElement) return;
 		if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) {
 			event.preventDefault();
-			buatBarisBaruComposer();
+			buatBarisBaruMobile();
 			return;
 		}
+		// Native contenteditable handles Shift+Enter and mobile Enter as a line
+		// break. Only desktop Enter without Shift submits the form.
+		if (event.shiftKey || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return;
+		if (event.isComposing) return;
 		kirimDenganEnter(event);
 	}
 	function formatDariMenu(command: string, value?: string) {
@@ -313,19 +337,23 @@
 	const composerKeMarkdown = composerToMarkdown;
 	function sesuaikanTinggiComposer(event: Event | HTMLElement) {
 		const element = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement);
-		draft = composerKeMarkdown(element);
+		draft = element instanceof HTMLTextAreaElement ? element.value : composerKeMarkdown(element);
 		element.style.height = 'auto';
 		element.style.height = `${Math.min(element.scrollHeight, 120)}px`;
 		element.style.overflowY = element.scrollHeight > 120 ? 'auto' : 'hidden';
 	}
 
 	function resetTinggiComposer() {
-		if (!composerElement) return;
-		// The composer is intentionally contenteditable; clear its browser-managed text node.
-		composerElement.innerHTML = '';
-		composerElement.style.height = 'auto';
-		composerElement.style.height = `${composerElement.offsetHeight}px`;
-		composerElement.style.overflowY = 'hidden';
+		const elements = [composerElement, mobileComposerElement].filter(
+			(element): element is HTMLElement => element !== null
+		);
+		for (const element of elements) {
+			if (element instanceof HTMLTextAreaElement) element.value = '';
+			else element.innerHTML = '';
+			element.style.height = 'auto';
+			element.style.height = `${element.scrollHeight}px`;
+			element.style.overflowY = 'hidden';
+		}
 	}
 	function kembali() {
 		selectedId = null;
@@ -552,10 +580,12 @@
 		draft = message.isi;
 		fokusInputPesan();
 		requestAnimationFrame(() => {
-			if (!composerElement) return;
-			composerElement.innerHTML = markdownToComposerHtml(message.isi);
-			sesuaikanTinggiComposer(composerElement);
-			composerElement.focus();
+			const composer = activeComposer();
+			if (!composer) return;
+			if (composer instanceof HTMLTextAreaElement) composer.value = message.isi;
+			else composer.innerHTML = markdownToComposerHtml(message.isi);
+			sesuaikanTinggiComposer(composer);
+			composer.focus();
 		});
 	}
 	function forward(message: any) {
@@ -632,6 +662,7 @@
 			{sending}
 			action={`/pesan/${slug(selectedUser.username)}?/kirim`}
 			bind:composerElement
+			bind:mobileComposerElement
 			render={renderMarkdown}
 			onMedia={(file: File | null) => (mediaFile = file)}
 			onFocus={saatComposerFokus}
@@ -656,8 +687,10 @@
 			}}
 			onCancelReply={() => (replyToId = null)}
 			onEnhance={({ formData, cancel }: any) => {
-				if (composerElement) {
-					draft = composerKeMarkdown(composerElement);
+				const composer = activeComposer();
+				if (composer) {
+					draft =
+						composer instanceof HTMLTextAreaElement ? composer.value : composerKeMarkdown(composer);
 					formData.set('isi', draft);
 				}
 				if (editingMessage) {
