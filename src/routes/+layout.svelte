@@ -557,7 +557,7 @@
 				></div>
 			</div>
 			<aside aria-label="Info kelas" class="relative z-[60] hidden shrink-0 lg:flex">
-				<div id="right-panel" class="w-74 pl-2 pb-2" class:hidden={!activePanel}>
+				<div id="right-panel" class="relative z-30 w-74 pl-2 pb-2" class:hidden={!activePanel}>
 					{#if hasCodes}
 						<div
 							data-panel="codes"
@@ -627,7 +627,7 @@
 						/>
 					</div>
 				</div>
-				<div class="flex flex-col gap-3 px-2">
+				<div class="relative z-20 flex flex-col gap-3 px-2">
 					{#each panels as panel (panel.id)}
 						{#if panel.id !== 'codes' || hasCodes}
 							<button

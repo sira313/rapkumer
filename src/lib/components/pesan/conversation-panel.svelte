@@ -6,7 +6,6 @@
 	import { onMount } from 'svelte';
 	import { tick } from 'svelte';
 	import { showModal } from '$lib/components/global-modal.svelte';
-	import LinkModal from '$lib/components/pesan/link-modal.svelte';
 	import MessageComposer from '$lib/components/pesan/message-composer.svelte';
 	import ConversationList from '$lib/components/pesan/conversation-list.svelte';
 	import MessageContextMenu from '$lib/components/pesan/message-context-menu.svelte';
@@ -44,6 +43,7 @@
 	let messageListElement = $state<HTMLElement | null>(null);
 	let composerElement = $state<HTMLElement | null>(null);
 	let mobileComposerElement = $state<HTMLTextAreaElement | null>(null);
+	let composerResetToken = $state(0);
 	let panelElement = $state<HTMLElement | null>(null);
 	let floatingDate = $state('');
 	let messagesCanScroll = $state(false);
@@ -52,8 +52,6 @@
 	let selectedConversationIds = $state<number[]>([]);
 	let formatSelection: Range | null = null;
 	let lastComposerSelection: Range | null = null;
-	let pendingLinkText = '';
-	let pendingLinkDraft = '';
 
 	const selectedUser = $derived(users.find((user) => user.id === selectedId) ?? null);
 	const selectedMessages = $derived(
@@ -190,14 +188,11 @@
 
 	function fokusInputPesan() {
 		window.setTimeout(() => {
-			const composer = window.matchMedia('(pointer: coarse)').matches
-				? mobileComposerElement
-				: composerElement;
-			composer?.focus();
+			composerElement?.focus();
 		}, 0);
 	}
 	function activeComposer() {
-		return window.matchMedia('(pointer: coarse)').matches ? mobileComposerElement : composerElement;
+		return composerElement;
 	}
 	function selectionInComposer() {
 		const selection = window.getSelection();
@@ -221,6 +216,13 @@
 		composerElement.focus();
 		document.execCommand(command, false, value);
 		draft = composerKeMarkdown(composerElement);
+		const formattedSelection = window.getSelection();
+		if (formattedSelection?.rangeCount) {
+			const caret = formattedSelection.getRangeAt(0).cloneRange();
+			caret.collapse(false);
+			formattedSelection.removeAllRanges();
+			formattedSelection.addRange(caret);
+		}
 		formatSelection = null;
 		sesuaikanTinggiComposer(composerElement);
 	}
@@ -265,8 +267,8 @@
 		if (event.key !== 'Enter') return;
 		if (event.currentTarget instanceof HTMLTextAreaElement) return;
 		if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) {
-			event.preventDefault();
-			buatBarisBaruMobile();
+			// Mobile contenteditable emits beforeinput for the line break. Let that
+			// handler insert it once instead of handling the same Enter twice.
 			return;
 		}
 		// Native contenteditable handles Shift+Enter and mobile Enter as a line
@@ -278,31 +280,6 @@
 	function formatDariMenu(command: string, value?: string) {
 		terapkanFormat(command, value);
 		contextMenu = null;
-	}
-	function sisipkanLink() {
-		const range = selectionInComposer();
-		if (range) posisikanToolbar(range);
-		pendingLinkText = (range ?? formatSelection ?? lastComposerSelection)?.toString() ?? '';
-		pendingLinkDraft = draft;
-		showModal({
-			title: 'Sisipkan tautan',
-			body: LinkModal,
-			bodyProps: {
-				onApply: (url: string) => {
-					if (!composerElement || !pendingLinkText) return;
-					const source = pendingLinkDraft || draft;
-					const index = source.indexOf(pendingLinkText);
-					if (index < 0) return;
-					const linked = `[${pendingLinkText}](${url})`;
-					draft = `${source.slice(0, index)}${linked}${source.slice(index + pendingLinkText.length)}`;
-					composerElement.innerHTML = markdownToComposerHtml(draft);
-					formatSelection = null;
-					lastComposerSelection = null;
-					pendingLinkText = '';
-					pendingLinkDraft = '';
-				}
-			}
-		});
 	}
 	function kutipTeksTerpilih() {
 		if (!formatSelection || !composerElement) return;
@@ -338,18 +315,26 @@
 	function sesuaikanTinggiComposer(event: Event | HTMLElement) {
 		const element = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement);
 		draft = element instanceof HTMLTextAreaElement ? element.value : composerKeMarkdown(element);
+		if (element.matches('.ProseMirror')) return;
 		element.style.height = 'auto';
 		element.style.height = `${Math.min(element.scrollHeight, 120)}px`;
 		element.style.overflowY = element.scrollHeight > 120 ? 'auto' : 'hidden';
 	}
+	function perbaruiIsiTipex(event: {
+		editor: { getHTML: () => string; view: { dom: HTMLElement } };
+	}) {
+		composerElement = event.editor.view.dom;
+		draft = composerKeMarkdown(composerElement);
+	}
 
 	function resetTinggiComposer() {
+		composerResetToken += 1;
 		const elements = [composerElement, mobileComposerElement].filter(
 			(element): element is HTMLElement => element !== null
 		);
 		for (const element of elements) {
 			if (element instanceof HTMLTextAreaElement) element.value = '';
-			else element.innerHTML = '';
+			if (element === composerElement) continue;
 			element.style.height = 'auto';
 			element.style.height = `${element.scrollHeight}px`;
 			element.style.overflowY = 'hidden';
@@ -663,17 +648,18 @@
 			action={`/pesan/${slug(selectedUser.username)}?/kirim`}
 			bind:composerElement
 			bind:mobileComposerElement
+			resetToken={composerResetToken}
 			render={renderMarkdown}
 			onMedia={(file: File | null) => (mediaFile = file)}
 			onFocus={saatComposerFokus}
 			onInput={sesuaikanTinggiComposer}
+			onUpdate={perbaruiIsiTipex}
 			onBeforeInput={tanganiBeforeInput}
 			onPaste={tanganiPaste}
 			onMouseUp={perbaruiToolbarFormat}
 			onKeyUp={perbaruiToolbarFormat}
 			onKeyDown={tanganiKeydownComposer}
 			onFormat={(command: string) => formatDariMenu(command)}
-			onLink={sisipkanLink}
 			onQuote={kutipTeksTerpilih}
 			onToolbarPointerDown={(event: PointerEvent) => {
 				const range = selectionInComposer();

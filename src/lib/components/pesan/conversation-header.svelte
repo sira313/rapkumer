@@ -22,7 +22,7 @@
 </script>
 
 <header
-	class="border-base-300 sticky top-0 flex w-full shrink-0 items-center gap-2 border-b bg-base-100 p-2 lg:px-0 lg:pt-0 dark:border-none dark:bg-base-200"
+	class="border-base-300 sticky top-0 flex w-full shrink-0 items-center gap-2 border-b bg-base-100 p-3 lg:px-0 lg:pt-1 dark:border-none dark:bg-base-200"
 >
 	{#if selectedUser}
 		<button

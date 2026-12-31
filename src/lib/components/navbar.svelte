@@ -241,7 +241,7 @@
 
 <svelte:window onpointerdowncapture={tutupDropdownSaatKlikDiLuar} />
 
-<header class="navbar bg-base-100 relative z-50 shrink-0 lg:px-2">
+<header class="navbar bg-base-100 relative z-[70] shrink-0 lg:px-2">
 	<a href="/" class="hidden w-68 shrink-0 items-center gap-2 pl-2 text-lg font-bold lg:flex">
 		{#if page.data.meta?.logoUrl}
 			<img class="h-8 rounded" src={page.data.meta.logoUrl} alt="" />
@@ -326,7 +326,7 @@
 					</button>
 					<ul
 						class:hidden={!kelasDropdownOpen}
-						class="border-base-300 menu dropdown-content bg-base-100 ring-opacity-5 z-1 mt-5 mr-1 flex w-80 max-w-[calc(100vw-1rem)] origin-top-right flex-col gap-0 overflow-hidden rounded-xl border p-3 shadow-xl focus:outline-none"
+						class="border-base-300 menu dropdown-content bg-base-100 ring-opacity-5 z-50 mt-5 mr-1 flex w-80 max-w-[calc(100vw-1rem)] origin-top-right flex-col gap-0 overflow-hidden rounded-xl border p-3 shadow-xl focus:outline-none"
 					>
 						<div class="w-full min-w-0 p-3">
 							{#if accountRoleLabel}
